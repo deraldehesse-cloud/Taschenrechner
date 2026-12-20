@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- LCD Display -->
+    <path
+        android:fillColor="#9EA788"
+        android:pathData="M28,28h52c2.2,0 4,1.8 4,4v16c0,2.2 -1.8,4 -4,4H28c-2.2,0 -4,-1.8 -4,-4V32C24,29.8 25.8,28 28,28z" />
+    <!-- Zifferntasten -->
+    <path
+        android:fillColor="#3A3936"
+        android:pathData="M26,58h14v10H26zM47,58h14v10H47zM26,72h14v10H26zM47,72h14v10H47z" />
+    <!-- Signal-Rot AC -->
+    <path
+        android:fillColor="#C93B2B"
+        android:pathData="M68,58h14v10H68z" />
+    <!-- Braun-Gelb = -->
+    <path
+        android:fillColor="#E5A910"
+        android:pathData="M68,72h14v10H68z" />
+</vector>

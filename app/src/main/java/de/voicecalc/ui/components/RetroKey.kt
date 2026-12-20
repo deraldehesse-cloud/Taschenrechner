@@ -1,0 +1,134 @@
+package de.voicecalc.ui.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import de.voicecalc.ui.theme.RetroColors
+
+@Composable
+fun RetroKey(
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    containerColor: Color = RetroColors.KeyDigit,
+    contentColor: Color = Color.White,
+    height: Dp = 48.dp,
+    fontSize: TextUnit = 18.sp,
+    icon: ImageVector? = null,
+    contentDescription: String? = null
+) {
+    val haptic = LocalHapticFeedback.current
+    val shape = RoundedCornerShape(8.dp)
+
+    Box(
+        modifier = modifier
+            .height(height)
+            .clip(shape)
+            .background(containerColor)
+            .border(1.dp, Color.White.copy(alpha = 0.08f), shape)
+            .clickable {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onClick()
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        if (icon != null) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription ?: label,
+                tint = contentColor,
+                modifier = Modifier.size(20.dp)
+            )
+        } else {
+            Text(
+                text = label,
+                color = contentColor,
+                fontSize = fontSize,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
+fun PushToTalkKey(
+    isListening: Boolean,
+    onPressStart: () -> Unit,
+    onPressEnd: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val haptic = LocalHapticFeedback.current
+    val currentOnStart by rememberUpdatedState(onPressStart)
+    val currentOnEnd by rememberUpdatedState(onPressEnd)
+
+    val shape = RoundedCornerShape(10.dp)
+    val bgColor = if (isListening) RetroColors.KeyPttActive else RetroColors.KeyPttIdle
+
+    Box(
+        modifier = modifier
+            .height(52.dp)
+            .clip(shape)
+            .background(bgColor)
+            .border(1.dp, Color.White.copy(alpha = 0.14f), shape)
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onPress = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        currentOnStart()
+                        tryAwaitRelease()
+                        currentOnEnd()
+                    }
+                )
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Icon(
+                imageVector = if (isListening) Icons.Rounded.GraphicEq else Icons.Rounded.Mic,
+                contentDescription = if (isListening) "Sprachaufnahme aktiv" else "Halten zum Sprechen",
+                tint = Color.White,
+                modifier = Modifier.size(18.dp)
+            )
+            Text(
+                text = if (isListening) "HÖRE ZU..." else "HALTEN ZUM SPRECHEN",
+                color = Color.White,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.6.sp,
+                maxLines = 1
+            )
+        }
+    }
+}

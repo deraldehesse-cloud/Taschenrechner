@@ -1,0 +1,303 @@
+package de.voicecalc.engine
+
+import de.voicecalc.ui.model.CalcMode
+import java.util.Locale
+import kotlin.math.abs
+
+class CalculatorEngine {
+
+    private val variables = mutableMapOf<String, Double>("ans" to 0.0)
+
+    var lastAnswer: Double = 0.0
+        private set
+
+    fun getVariables(): Map<String, Double> = variables.toMap()
+
+    fun restoreVariables(saved: Map<String, Double>) {
+        variables.putAll(saved)
+        saved["ans"]?.let { lastAnswer = it }
+    }
+
+    fun setVariable(name: String, value: Double) {
+        val key = name.lowercase(Locale.GERMAN).trim()
+        if (key.isNotEmpty()) {
+            variables[key] = value
+        }
+    }
+
+    fun evaluate(rawInput: String, mode: CalcMode, isVoice: Boolean = false): CalcResult {
+        val trimmed = rawInput.trim()
+        if (trimmed.isBlank()) {
+            return CalcResult("", "0", 0.0)
+        }
+
+        val voicePreNormalized = if (isVoice) normalizeGermanNumbers(trimmed) else trimmed
+
+        // 1. Einheiten-Umrechnung direkt prüfen (z. B. "3,5 Zoll in Millimeter")
+        UnitConverter.tryConvert(voicePreNormalized)?.let { conv ->
+            conv.numericValue?.let { updateAns(it) }
+            return conv
+        }
+
+        // 2. Variablen-Zuweisung prüfen (z. B. "setze x gleich 15" oder "x = 15")
+        val normalizedForVar = voicePreNormalized.lowercase(Locale.GERMAN)
+            .replace(Regex("""^(?:setze|speichere)\s+"""), "")
+            .replace(Regex("""\s+(?:gleich|ist)\s+"""), " = ")
+
+        val varAssignRegex = Regex("""^([a-z][a-z0-9_]*)\s*=\s*(.+)$""")
+        varAssignRegex.matchEntire(normalizedForVar)?.let { match ->
+            val varName = match.groupValues[1]
+            val valueExpr = match.groupValues[2]
+            if (varName !in reservedKeywords) {
+                val eval = evaluateMath(valueExpr, mode, isVoice)
+                if (!eval.isError && eval.numericValue != null) {
+                    variables[varName] = eval.numericValue
+                    updateAns(eval.numericValue)
+                    return eval.copy(
+                        displayExpression = "$varName = ${eval.displayExpression}",
+                        secondaryReadout = "Gespeichert: $varName = ${eval.resultText}"
+                    )
+                }
+                return eval
+            }
+        }
+
+        // 3. Reguläre / Sprach-Berechnung
+        return evaluateMath(voicePreNormalized, mode, isVoice)
+    }
+
+    private fun evaluateMath(input: String, mode: CalcMode, isVoice: Boolean): CalcResult {
+        val lower = input.lowercase(Locale.GERMAN)
+        val wantFraction = lower.contains("als bruch")
+        val wantHex = lower.contains("in hex")
+        val wantBin = lower.contains("in bin")
+
+        val expr = normalizeExpression(input, isVoice)
+
+        return try {
+            val value = MathEvaluator(expr, variables).parse()
+            if (value.isNaN() || value.isInfinite()) {
+                return CalcResult(
+                    displayExpression = input,
+                    resultText = "Undefiniert",
+                    isError = true
+                )
+            }
+            updateAns(value)
+
+            val formatted = formatNumber(value)
+            val secondary = buildSecondaryReadout(value, mode, wantFraction, wantHex, wantBin)
+
+            val fractionText = if (wantFraction) FractionHelper.toFractionString(value) else null
+            val mainResult = when {
+                fractionText != null -> fractionText
+                wantHex -> "0x${value.toLong().toString(16).uppercase()}"
+                wantBin -> "0b${value.toLong().toString(2)}"
+                else -> formatted
+            }
+
+            CalcResult(
+                displayExpression = expr.replace("*", "×").replace("/", "÷"),
+                resultText = mainResult,
+                numericValue = value,
+                secondaryReadout = secondary,
+                isFractionDisplay = fractionText != null
+            )
+        } catch (e: Exception) {
+            CalcResult(
+                displayExpression = input,
+                resultText = e.message ?: "Fehler",
+                isError = true
+            )
+        }
+    }
+
+    private fun normalizeGermanNumbers(raw: String): String {
+        var text = raw.lowercase(Locale.GERMAN).trim()
+
+        // Gesprochene Brüche zuerst ersetzen (bevor "ein", "drei" etc. ersetzt werden)
+        val fractionWords = listOf(
+            "drei viertel" to "(3/4)",
+            "ein viertel" to "(1/4)",
+            "ein halbes" to "(1/2)",
+            "ein halb" to "(1/2)",
+            "drei achtel" to "(3/8)",
+            "ein achtel" to "(1/8)",
+            "zwei drittel" to "(2/3)",
+            "ein drittel" to "(1/3)",
+            "ein hundert" to "100",
+            "ein tausend" to "1000"
+        )
+        for ((from, to) in fractionWords) {
+            text = text.replace(Regex("""\b${Regex.escape(from)}\b"""), to)
+        }
+
+        // Häufige deutsche Zahlwörter aus SpeechRecognizer
+        val numberWords = listOf(
+            "null" to "0",
+            "eins" to "1",
+            "eine" to "1",
+            "einen" to "1",
+            "ein" to "1",
+            "zwei" to "2",
+            "zwo" to "2",
+            "drei" to "3",
+            "vier" to "4",
+            "fünf" to "5",
+            "sechs" to "6",
+            "sieben" to "7",
+            "acht" to "8",
+            "neun" to "9",
+            "zehn" to "10",
+            "elf" to "11",
+            "zwölf" to "12",
+            "hundert" to "100",
+            "tausend" to "1000"
+        )
+        for ((word, digit) in numberWords) {
+            text = text.replace(Regex("""\b$word\b"""), digit)
+        }
+
+        return text
+    }
+
+    private fun normalizeExpression(raw: String, isVoice: Boolean): String {
+        var text = raw.lowercase(Locale.GERMAN).trim()
+
+        // Ausgabe-Direktiven immer entfernen (sowohl Sprache als auch Text)
+        text = text
+            .replace(Regex("""\bals bruch\b"""), "")
+            .replace(Regex("""\bin hex\b"""), "")
+            .replace(Regex("""\bin binär\b"""), "")
+            .replace(Regex("""\bin bin\b"""), "")
+
+        // Weiterrechnen & Füllwörter bei Sprache
+        if (isVoice) {
+            text = text
+                .replace(Regex("""\bund das\b"""), "ans")
+                .replace(Regex("""\bdas ergebnis\b"""), "ans")
+                .replace(Regex("""\bdavon\b"""), "ans *")
+                .replace(Regex("""\bmehrwertsteuer\b"""), "")
+                .replace(Regex("""\beuro\b"""), "")
+                .replace(Regex("""\bgrad\b"""), "")
+                .trim()
+        }
+
+        // Symbole & Multi-Wort-Phrasen (längere immer vor kürzeren)
+        val phraseReplacements = listOf(
+            "quadratwurzel aus" to "sqrt ",
+            "wurzel aus" to "sqrt ",
+            "natürlicher logarithmus von" to "ln ",
+            "logarithmus von" to "log ",
+            "sinus von" to "sin ",
+            "kosinus von" to "cos ",
+            "cosinus von" to "cos ",
+            "tangens von" to "tan ",
+            "geteilt durch" to " / ",
+            "dividiert durch" to " / ",
+            "prozent von" to "/100*",
+            "bitweise und" to " & ",
+            "bitweise oder" to " | ",
+            "bitweise xor" to " xor ",
+            "klammer auf" to "(",
+            "klammer zu" to ")"
+        )
+        for ((from, to) in phraseReplacements) {
+            text = text.replace(Regex("""\b${Regex.escape(from)}\b"""), to)
+        }
+
+        // Einzelwörter mit Wortgrenzen (schützt Variablennamen wie "maximal", "normal")
+        val wordReplacements = listOf(
+            "sinus" to "sin ",
+            "kosinus" to "cos ",
+            "cosinus" to "cos ",
+            "tangens" to "tan ",
+            "logarithmus" to "log ",
+            "durch" to " / ",
+            "mal" to " * ",
+            "plus" to " + ",
+            "minus" to " - ",
+            "hoch" to " ^ ",
+            "prozent" to "%",
+            "and" to " & ",
+            "or" to " | ",
+            "komma" to "."
+        )
+        for ((from, to) in wordReplacements) {
+            text = text.replace(Regex("""\b${Regex.escape(from)}\b"""), to)
+        }
+
+        // Direkte UI-Symbole
+        text = text
+            .replace("×", "*")
+            .replace("÷", "/")
+            .replace("√(", "sqrt(")
+            .replace("√", "sqrt ")
+            .replace("π", "pi")
+            .replace(",", ".")
+            .replace(Regex("""(\d)\s*\.\s*(\d)"""), "$1.$2")
+            .replace(Regex("""\s+"""), " ")
+            .trim()
+
+        // Automatische ANS-Injection, falls Befehl direkt mit Operator startet (z. B. "* 3", "+ 10")
+        val startsWithBinaryOp = text.startsWith("*") ||
+            text.startsWith("/") ||
+            text.startsWith("+") ||
+            text.startsWith("^") ||
+            text.startsWith("&") ||
+            text.startsWith("|") ||
+            text.startsWith("<<") ||
+            text.startsWith(">>") ||
+            (isVoice && text.startsWith("- "))
+
+        if (startsWithBinaryOp) {
+            text = "ans $text"
+        }
+
+        // Offene Klammern automatisch schließen (z. B. nach Taste "sin(" + "30")
+        val openParens = text.count { it == '(' } - text.count { it == ')' }
+        if (openParens > 0) {
+            text += ")".repeat(openParens)
+        }
+
+        return text.trim()
+    }
+
+    private fun buildSecondaryReadout(
+        value: Double,
+        mode: CalcMode,
+        wantFraction: Boolean,
+        wantHex: Boolean,
+        wantBin: Boolean
+    ): String {
+        val parts = mutableListOf<String>()
+        if (mode == CalcMode.PROG || wantHex || wantBin) {
+            val l = value.toLong()
+            parts.add("HEX: ${l.toString(16).uppercase()}")
+            parts.add("BIN: ${l.toString(2)}")
+        } else if (value % 1.0 != 0.0 && !wantFraction) {
+            FractionHelper.toFractionString(value)?.let { frac ->
+                parts.add("BRUCH: $frac")
+            }
+        }
+        return parts.joinToString("  |  ")
+    }
+
+    private fun updateAns(value: Double) {
+        lastAnswer = value
+        variables["ans"] = value
+    }
+
+    fun formatNumber(v: Double): String {
+        if (v % 1.0 == 0.0 && abs(v) < 1e15) {
+            val longVal = v.toLong()
+            return if (longVal == 0L) "0" else longVal.toString()
+        }
+        val formatted = String.format(Locale.GERMAN, "%.6f", v).trimEnd('0').trimEnd(',')
+        return if (formatted == "-0") "0" else formatted
+    }
+
+    private companion object {
+        val reservedKeywords = setOf("sin", "cos", "tan", "sqrt", "log", "ln", "pi", "e", "xor", "and", "or")
+    }
+}
