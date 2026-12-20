@@ -26,7 +26,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import de.voicecalc.ui.CalculatorScreen
 import de.voicecalc.ui.CalculatorViewModel
+import de.voicecalc.ui.components.UpdateDialog
+import de.voicecalc.ui.components.UpdateIndicator
 import de.voicecalc.ui.theme.RetroCalcTheme
+import de.voicecalc.update.UpdateViewModel
 import de.voicecalc.voice.VoiceController
 
 class MainActivity : ComponentActivity() {
@@ -51,6 +54,9 @@ private fun VoiceCalcApp(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val updateVm: UpdateViewModel = viewModel()
+    val updateState by updateVm.state.collectAsStateWithLifecycle()
+    val dialogVisible by updateVm.dialogVisible.collectAsStateWithLifecycle()
 
     var pendingAction by remember { mutableStateOf<(() -> Unit)?>(null) }
 
@@ -84,6 +90,17 @@ private fun VoiceCalcApp(
             lifecycleOwner.lifecycle.removeObserver(observer)
             voiceController.destroy()
         }
+    }
+
+    // Nach Erlaubnis „Unbekannte Apps“ den Download fortsetzen
+    DisposableEffect(lifecycleOwner, updateVm) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                updateVm.retryAfterPermission()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -148,6 +165,19 @@ private fun VoiceCalcApp(
         },
         onPttEnd = {
             voiceController.stopPushToTalk()
+        },
+        updateIndicator = if (updateState !is UpdateViewModel.UpdateState.Idle) {
+            { UpdateIndicator(onClick = updateVm::showDialog) }
+        } else {
+            null
         }
     )
+
+    if (updateState !is UpdateViewModel.UpdateState.Idle && dialogVisible) {
+        UpdateDialog(
+            state = updateState,
+            onUpdate = updateVm::startUpdate,
+            onDismiss = updateVm::dismiss
+        )
+    }
 }

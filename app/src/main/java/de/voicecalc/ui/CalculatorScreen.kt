@@ -49,7 +49,8 @@ fun CalculatorScreen(
     onUseAns: () -> Unit,
     onHistoryClick: (HistoryEntry) -> Unit,
     onPttStart: () -> Unit,
-    onPttEnd: () -> Unit
+    onPttEnd: () -> Unit,
+    updateIndicator: (@Composable () -> Unit)? = null
 ) {
     Column(
         modifier = Modifier
@@ -86,34 +87,43 @@ fun CalculatorScreen(
                 }
             }
 
-            // Hands-Free Kippschalter + LED
+            // Hands-Free Kippschalter + LED (optional UPD-Indikator links)
             Row(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(RetroColors.KeyDigit)
-                    .clickable { onToggleHandsFree() }
-                    .padding(horizontal = 8.dp, vertical = 5.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
+                val indicator = updateIndicator
+                if (indicator != null) {
+                    indicator()
+                }
+                Row(
                     modifier = Modifier
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .background(
-                            when {
-                                state.isListening -> RetroColors.LedListening
-                                state.isHandsFree -> RetroColors.LedHandsFree
-                                else -> RetroColors.LedOff
-                            }
-                        )
-                )
-                Text(
-                    text = "FREE",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = if (state.isHandsFree) Color.White else Color.Gray
-                )
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(RetroColors.KeyDigit)
+                        .clickable { onToggleHandsFree() }
+                        .padding(horizontal = 8.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(
+                                when {
+                                    state.isListening -> RetroColors.LedListening
+                                    state.isHandsFree -> RetroColors.LedHandsFree
+                                    else -> RetroColors.LedOff
+                                }
+                            )
+                    )
+                    Text(
+                        text = "FREE",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (state.isHandsFree) Color.White else Color.Gray
+                    )
+                }
             }
         }
 
