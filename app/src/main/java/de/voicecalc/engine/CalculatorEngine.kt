@@ -1,6 +1,8 @@
 package de.voicecalc.engine
 
 import de.voicecalc.ui.model.CalcMode
+import java.math.BigDecimal
+import java.math.MathContext
 import java.util.Locale
 import kotlin.math.abs
 
@@ -257,9 +259,14 @@ class CalculatorEngine {
 
         // Weiterrechnen bei Sprache; Euro/€ Sprache und Tastatur als Leerraum
         if (isVoice) {
+            // Artikel vor Funktionswörtern ("die quersumme ...", "die wurzel aus 16")
+            text = VOICE_FUNCTION_ARTICLE.replace(text, "")
+            // Bezugswörter hinter Funktionen: "quersumme daraus", "wurzel davon" → Funktion von ans
+            text = VOICE_FUNCTION_REF.replace(text) { m -> "${m.groupValues[1]} von ans" }
             text = text
                 .replace(Regex("""\bund das\b"""), "ans")
                 .replace(Regex("""\bdas ergebnis\b"""), "ans")
+                .replace(wordRegex("daraus"), "ans")
                 .replace(Regex("""\bdavon\b"""), "ans *")
                 .replace(Regex("""\bmehrwertsteuer\b"""), "")
                 .replace(Regex("""\bgrad\b"""), "")
@@ -279,9 +286,15 @@ class CalculatorEngine {
 
         // Symbole & Multi-Wort-Phrasen (längere immer vor kürzeren)
         val phraseReplacements = listOf(
+            "quersumme von" to "quersumme ",
+            "quersumme aus" to "quersumme ",
             "quadratwurzel aus" to "sqrt ",
+            "quadratwurzel von" to "sqrt ",
+            "quadratwurzel" to "sqrt ",
             "wurzel aus" to "sqrt ",
+            "wurzel von" to "sqrt ",
             "natürlicher logarithmus von" to "ln ",
+            "natürlicher logarithmus" to "ln ",
             "logarithmus von" to "log ",
             "sinus von" to "sin ",
             "kosinus von" to "cos ",
@@ -307,6 +320,7 @@ class CalculatorEngine {
             "cosinus" to "cos ",
             "tangens" to "tan ",
             "logarithmus" to "log ",
+            "wurzel" to "sqrt ",
             "durch" to " / ",
             "mal" to " * ",
             "plus" to " + ",
@@ -424,13 +438,20 @@ class CalculatorEngine {
             "rechne",
             "berechne"
         )
+        // Funktionswörter, auf die sich "daraus"/"davon" beziehen können (längere zuerst)
+        private const val VOICE_FUNCTION_WORDS =
+            "quersumme|quadratwurzel|wurzel|natürlicher logarithmus|logarithmus|sinus|kosinus|cosinus|tangens"
+        private val VOICE_FUNCTION_ARTICLE =
+            Regex("""(?<![\p{L}\p{N}_])(?:die|der|den)\s+(?=(?:$VOICE_FUNCTION_WORDS)(?![\p{L}\p{N}_]))""")
+        private val VOICE_FUNCTION_REF =
+            Regex("""(?<![\p{L}\p{N}_])($VOICE_FUNCTION_WORDS)\s+(?:daraus|davon)(?![\p{L}\p{N}_])""")
         private val VOICE_FILLER_WORDS = listOf("ähm", "äh", "öhm", "bitte")
 
         /** Wortgrenze, die auch Umlaute als Buchstaben zählt (JVM-\\b ist sonst ASCII-only, Android nicht). */
         fun wordRegex(word: String): Regex =
             Regex("""(?<![\p{L}\p{N}_])${Regex.escape(word)}(?![\p{L}\p{N}_])""")
 
-        val reservedKeywords = setOf("sin", "cos", "tan", "sqrt", "log", "ln", "pi", "e", "xor", "and", "or")
+        val reservedKeywords = setOf("sin", "cos", "tan", "sqrt", "quersumme", "log", "ln", "pi", "e", "xor", "and", "or")
 
         /** Maximale verschachtelte Klammertiefe. */
         private fun maxParenDepth(expr: String): Int {
@@ -448,6 +469,24 @@ class CalculatorEngine {
             return max
         }
     }
+}
+
+/**
+ * Quersumme: Summe aller Dezimalziffern von [value].
+ * Vorzeichen und Dezimaltrenner werden ignoriert; wissenschaftliche Notation wird dezimal
+ * aufgelöst (1e20 → 1). Auf 15 signifikante Stellen gerundet, damit Gleitkomma-Rauschen
+ * (0.1 + 0.2 = 0.30000000000000004) nicht mitgezählt wird.
+ * NaN/∞ → ArithmeticException mit den bestehenden Fehlermeldungen.
+ */
+fun quersumme(value: Double): Double {
+    if (value.isNaN()) throw ArithmeticException("Ungültige Eingabe")
+    if (value.isInfinite()) throw ArithmeticException("Ergebnis zu groß")
+    val digits = BigDecimal(value.toString())
+        .abs()
+        .round(MathContext(15))
+        .stripTrailingZeros()
+        .toPlainString()
+    return digits.filter { it.isDigit() }.sumOf { it - '0' }.toDouble()
 }
 
 /** Deutsche Fehlermeldungen für den Catch-Zweig. */

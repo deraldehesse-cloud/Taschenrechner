@@ -95,8 +95,31 @@ class VoiceParserCorpusTest {
         Case("4 + 4 =", CalcMode.STD, 8.0),
         Case("6 durch 2", CalcMode.STD, 3.0),
         Case("elf plus eins", CalcMode.STD, 12.0),
-        Case("zehn mal zehn", CalcMode.STD, 100.0)
+        Case("zehn mal zehn", CalcMode.STD, 100.0),
+
+        // v1.2.4: Quersumme & Bezugswörter "daraus"/"davon" auf ans
+        Case("die Quersumme daraus", CalcMode.STD, 18.0, setup = ans(1462.5)),
+        Case("quersumme daraus", CalcMode.STD, 18.0, setup = ans(1462.5)),
+        Case("Quersumme davon", CalcMode.STD, 6.0, setup = ans(-42.0)),
+        Case("quersumme von 1234", CalcMode.STD, 10.0),
+        Case("Quersumme aus 1462,5", CalcMode.STD, 18.0),
+        Case("die Quersumme von 1234", CalcMode.STD, 10.0),
+        Case("die Quersumme von zwölf", CalcMode.STD, 3.0),
+        Case("quersumme von 1234 plus 1", CalcMode.STD, 11.0),
+        Case("quersumme(1234)", CalcMode.STD, 10.0, voice = false),
+        Case("quersumme(-42)", CalcMode.STD, 6.0, voice = false),
+        Case("die wurzel daraus", CalcMode.SCI, 4.0, setup = ans(16.0)),
+        Case("wurzel davon", CalcMode.SCI, 3.0, setup = ans(9.0)),
+        Case("die Quadratwurzel daraus", CalcMode.SCI, 5.0, setup = ans(25.0)),
+        Case("die wurzel aus 16", CalcMode.SCI, 4.0),
+        Case("wurzel von 81", CalcMode.SCI, 9.0),
+        Case("der Logarithmus davon", CalcMode.SCI, 3.0, setup = ans(1000.0)),
+        Case("daraus mal 2", CalcMode.STD, 20.0, setup = ans(10.0)),
+        Case("davon 20 Prozent", CalcMode.STD, 40.0, setup = ans(200.0))
     )
+
+    private fun ans(value: Double): (CalculatorEngine) -> Unit =
+        { it.restoreVariables(mapOf("ans" to value)) }
 
     @Test
     fun `korpus mindestens 50 faelle`() {

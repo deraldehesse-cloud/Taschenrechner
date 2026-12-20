@@ -271,6 +271,7 @@ class MathEvaluator(
                     if (arg <= 0.0) throw ArithmeticException("Logarithmus undefiniert")
                     ln(arg)
                 }
+                "quersumme" -> quersumme(parseUnary(consumeTrailingPercent = true))
                 "pi" -> PI
                 "e" -> E
                 else -> variables[name] ?: throw IllegalArgumentException("Unbekannte Variable: $name")
