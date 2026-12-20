@@ -70,7 +70,8 @@ class CalculatorViewModel(application: Application) : AndroidViewModel(applicati
                     secondaryReadout = "",
                     isError = false,
                     isFractionView = false,
-                    justEvaluated = false
+                    justEvaluated = false,
+                    heardCandidates = emptyList()
                 )
             } else {
                 state
@@ -90,7 +91,8 @@ class CalculatorViewModel(application: Application) : AndroidViewModel(applicati
                 expression = baseExpr + key,
                 justEvaluated = false,
                 isFractionView = false,
-                isError = false
+                isError = false,
+                heardCandidates = emptyList()
             )
         }
     }
@@ -113,6 +115,7 @@ class CalculatorViewModel(application: Application) : AndroidViewModel(applicati
                 isFractionView = false,
                 justEvaluated = false,
                 isError = false,
+                heardCandidates = emptyList(),
                 history = emptyList()
             )
         }
@@ -127,7 +130,8 @@ class CalculatorViewModel(application: Application) : AndroidViewModel(applicati
         _uiState.update { state ->
             state.copy(
                 expression = state.expression.dropLast(1),
-                justEvaluated = false
+                justEvaluated = false,
+                heardCandidates = emptyList()
             )
         }
     }
@@ -141,7 +145,8 @@ class CalculatorViewModel(application: Application) : AndroidViewModel(applicati
                 voiceTranscript = "",
                 isFractionView = false,
                 justEvaluated = false,
-                isError = false
+                isError = false,
+                heardCandidates = emptyList()
             )
         }
     }
@@ -271,7 +276,11 @@ class CalculatorViewModel(application: Application) : AndroidViewModel(applicati
         when (cmd) {
             "stopp", "stop", "pause", "aufhören" -> {
                 _uiState.update {
-                    it.copy(isHandsFree = false, voiceTranscript = "Hands-Free beendet")
+                    it.copy(
+                        isHandsFree = false,
+                        voiceTranscript = "Hands-Free beendet",
+                        heardCandidates = emptyList()
+                    )
                 }
             }
 
@@ -284,7 +293,8 @@ class CalculatorViewModel(application: Application) : AndroidViewModel(applicati
                         voiceTranscript = "Gelöscht",
                         isFractionView = false,
                         justEvaluated = false,
-                        isError = false
+                        isError = false,
+                        heardCandidates = emptyList()
                     )
                 }
             }
@@ -293,7 +303,17 @@ class CalculatorViewModel(application: Application) : AndroidViewModel(applicati
 
             else -> {
                 val picked = engine.evaluateCandidates(candidates, _uiState.value.mode)
-                applyResult(picked.result, shownInput = picked.chosen, isVoice = true)
+                val heard = if (picked.result.isError) {
+                    candidates.map { it.trim() }.filter { it.isNotEmpty() }
+                } else {
+                    emptyList()
+                }
+                applyResult(
+                    picked.result,
+                    shownInput = picked.chosen,
+                    isVoice = true,
+                    heardCandidates = heard
+                )
             }
         }
     }
@@ -312,10 +332,15 @@ class CalculatorViewModel(application: Application) : AndroidViewModel(applicati
 
     private fun evaluateInput(input: String, isVoice: Boolean) {
         val res = engine.evaluate(input, _uiState.value.mode, isVoice = isVoice)
-        applyResult(res, shownInput = input, isVoice = isVoice)
+        applyResult(res, shownInput = input, isVoice = isVoice, heardCandidates = emptyList())
     }
 
-    private fun applyResult(res: CalcResult, shownInput: String, isVoice: Boolean) {
+    private fun applyResult(
+        res: CalcResult,
+        shownInput: String,
+        isVoice: Boolean,
+        heardCandidates: List<String> = emptyList()
+    ) {
         val currentState = _uiState.value
 
         val updatedHistory = if (!res.isError && res.displayExpression.isNotBlank()) {
@@ -343,7 +368,8 @@ class CalculatorViewModel(application: Application) : AndroidViewModel(applicati
                 history = updatedHistory,
                 variables = updatedVars,
                 justEvaluated = !res.isError,
-                isError = res.isError
+                isError = res.isError,
+                heardCandidates = if (res.isError) heardCandidates else emptyList()
             )
         }
 

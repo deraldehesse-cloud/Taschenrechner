@@ -28,5 +28,7 @@ data class CalculatorUiState(
     val isListening: Boolean = false,
     val isHandsFree: Boolean = false,
     val justEvaluated: Boolean = false,
-    val isError: Boolean = false
+    val isError: Boolean = false,
+    /** STT-Alternativen bei Fehler — für die „Gehört“-Zeile. */
+    val heardCandidates: List<String> = emptyList()
 )

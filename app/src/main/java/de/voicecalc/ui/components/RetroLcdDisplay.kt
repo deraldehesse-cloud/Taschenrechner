@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material3.HorizontalDivider
@@ -30,6 +31,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import de.voicecalc.ui.formatHeard
 import de.voicecalc.ui.model.CalculatorUiState
 import de.voicecalc.ui.model.HistoryEntry
 import de.voicecalc.ui.theme.LcdFont
@@ -157,6 +159,24 @@ fun RetroLcdDisplay(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.fillMaxWidth()
                 )
+
+                if (state.isError && state.heardCandidates.isNotEmpty()) {
+                    val heard = formatHeard(state.heardCandidates)
+                    if (heard.isNotEmpty()) {
+                        SelectionContainer {
+                            Text(
+                                text = heard,
+                                fontFamily = LcdFont,
+                                fontSize = 10.sp,
+                                color = RetroColors.LcdInkMuted,
+                                textAlign = TextAlign.End,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
+                }
 
                 if (state.secondaryReadout.isNotBlank()) {
                     Text(

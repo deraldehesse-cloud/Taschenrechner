@@ -70,6 +70,10 @@ class CalculatorEngine {
         if (trimmed.isBlank()) {
             return CalcResult("", "0", 0.0)
         }
+        // Schutz vor Extrem-Eingaben (Chaos/Fuzz), bevor Parser oder Rekursion starten
+        if (trimmed.length > MAX_INPUT_LENGTH) {
+            return CalcResult(trimmed, "Ungültige Eingabe", isError = true)
+        }
 
         val voicePreNormalized = if (isVoice) normalizeGermanNumbers(trimmed) else trimmed
 
@@ -119,11 +123,21 @@ class CalculatorEngine {
             if (input.count { it == ')' } > input.count { it == '(' }) {
                 throw IllegalArgumentException("Klammer nicht geschlossen")
             }
+            if (maxParenDepth(expr) > MAX_PAREN_DEPTH) {
+                return CalcResult(input, "Ungültige Eingabe", isError = true)
+            }
             val value = MathEvaluator(expr, variables).parse()
-            if (value.isNaN() || value.isInfinite()) {
+            if (value.isNaN()) {
                 return CalcResult(
                     displayExpression = input,
-                    resultText = "Undefiniert",
+                    resultText = "Ungültige Eingabe",
+                    isError = true
+                )
+            }
+            if (value.isInfinite()) {
+                return CalcResult(
+                    displayExpression = input,
+                    resultText = "Ergebnis zu groß",
                     isError = true
                 )
             }
@@ -153,6 +167,13 @@ class CalculatorEngine {
                 resultText = friendlyError(e, input, isVoice),
                 isError = true
             )
+        } catch (e: StackOverflowError) {
+            // Error ≠ Exception; tiefe Rekursion darf die App nicht crashen
+            CalcResult(
+                displayExpression = input,
+                resultText = "Ungültige Eingabe",
+                isError = true
+            )
         }
     }
 
@@ -170,10 +191,12 @@ class CalculatorEngine {
             "zwei drittel" to "(2/3)",
             "ein drittel" to "(1/3)",
             "ein hundert" to "100",
-            "ein tausend" to "1000"
+            "ein tausend" to "1000",
+            "viertel" to "(1/4)",
+            "halb" to "(1/2)"
         )
         for ((from, to) in fractionWords) {
-            text = text.replace(Regex("""\b${Regex.escape(from)}\b"""), to)
+            text = text.replace(wordRegex(from), to)
         }
 
         // Häufige deutsche Zahlwörter aus SpeechRecognizer
@@ -195,11 +218,12 @@ class CalculatorEngine {
             "zehn" to "10",
             "elf" to "11",
             "zwölf" to "12",
+            "zwanzig" to "20",
             "hundert" to "100",
             "tausend" to "1000"
         )
         for ((word, digit) in numberWords) {
-            text = text.replace(Regex("""\b$word\b"""), digit)
+            text = text.replace(wordRegex(word), digit)
         }
 
         return text
@@ -212,19 +236,45 @@ class CalculatorEngine {
         text = text
             .replace(Regex("""\bals bruch\b"""), "")
             .replace(Regex("""\bin hex\b"""), "")
-            .replace(Regex("""\bin binär\b"""), "")
+            .replace(wordRegex("in binär"), "")
             .replace(Regex("""\bin bin\b"""), "")
 
-        // Weiterrechnen & Füllwörter bei Sprache
+        // Füllwörter nur bei Sprache (vor Operator-/Zahl-Ersetzung)
+        if (isVoice) {
+            text = text.replace(Regex("""^\s*mal eben\b"""), "")
+            for (filler in VOICE_FILLER_PHRASES) {
+                text = text.replace(wordRegex(filler), " ")
+            }
+            for (filler in VOICE_FILLER_WORDS) {
+                text = text.replace(wordRegex(filler), " ")
+            }
+            // Trailing "?" / "=" / "gleich" — nicht mittig (VAR: "setze x gleich 15" läuft vorher)
+            text = text
+                .replace(Regex("""[?=]+\s*$"""), "")
+                .replace(Regex("""\bgleich\s*$"""), "")
+                .trim()
+        }
+
+        // Weiterrechnen bei Sprache; Euro/€ Sprache und Tastatur als Leerraum
         if (isVoice) {
             text = text
                 .replace(Regex("""\bund das\b"""), "ans")
                 .replace(Regex("""\bdas ergebnis\b"""), "ans")
                 .replace(Regex("""\bdavon\b"""), "ans *")
                 .replace(Regex("""\bmehrwertsteuer\b"""), "")
-                .replace(Regex("""\beuro\b"""), "")
                 .replace(Regex("""\bgrad\b"""), "")
                 .trim()
+        }
+        text = text
+            .replace("€", " ")
+            .replace(Regex("""\beuros?\b"""), " ")
+            .trim()
+
+        // Tausenderpunkte nur bei Sprache, bevor "komma"/"," zu "." werden
+        if (isVoice) {
+            text = THOUSAND_DOTS.replace(text) { match ->
+                match.value.replace(".", "")
+            }
         }
 
         // Symbole & Multi-Wort-Phrasen (längere immer vor kürzeren)
@@ -247,7 +297,7 @@ class CalculatorEngine {
             "klammer zu" to ")"
         )
         for ((from, to) in phraseReplacements) {
-            text = text.replace(Regex("""\b${Regex.escape(from)}\b"""), to)
+            text = text.replace(wordRegex(from), to)
         }
 
         // Einzelwörter mit Wortgrenzen (schützt Variablennamen wie "maximal", "normal")
@@ -268,8 +318,11 @@ class CalculatorEngine {
             "komma" to "."
         )
         for ((from, to) in wordReplacements) {
-            text = text.replace(Regex("""\b${Regex.escape(from)}\b"""), to)
+            text = text.replace(wordRegex(from), to)
         }
+
+        // "% von" nach Ersetzung von "prozent" (STT liefert oft "10 % von 200")
+        text = text.replace(Regex("""%\s*von\b"""), "/100*")
 
         // Direkte UI-Symbole
         text = text
@@ -353,10 +406,47 @@ class CalculatorEngine {
     }
 
     private companion object {
+        const val MAX_INPUT_LENGTH = 300
+        const val MAX_PAREN_DEPTH = 50
+
         // "x" bzw. ":" zwischen Zahl/Klammer und Zahl/Klammer; Variable x (z. B. "x + 5") bleibt
         private val MULT_X = Regex("""(\d|\))(\s*)x\s*(?=[\d(])""")
         private val DIV_COLON = Regex("""(\d|\))\s*:\s*(?=[\d(])""")
+        // Tausenderpunkte: 1.000 / 12.500 / 1.000.000 — keine angrenzende Extra-Ziffer
+        private val THOUSAND_DOTS = Regex("""(?<!\d)\d{1,3}(?:\.\d{3})+(?!\d)""")
+
+        private val VOICE_FILLER_PHRASES = listOf(
+            "was ergibt",
+            "was ist",
+            "wie viel ist",
+            "wieviel ist",
+            "wie viel sind",
+            "rechne",
+            "berechne"
+        )
+        private val VOICE_FILLER_WORDS = listOf("ähm", "äh", "öhm", "bitte")
+
+        /** Wortgrenze, die auch Umlaute als Buchstaben zählt (JVM-\\b ist sonst ASCII-only, Android nicht). */
+        fun wordRegex(word: String): Regex =
+            Regex("""(?<![\p{L}\p{N}_])${Regex.escape(word)}(?![\p{L}\p{N}_])""")
+
         val reservedKeywords = setOf("sin", "cos", "tan", "sqrt", "log", "ln", "pi", "e", "xor", "and", "or")
+
+        /** Maximale verschachtelte Klammertiefe. */
+        private fun maxParenDepth(expr: String): Int {
+            var depth = 0
+            var max = 0
+            for (c in expr) {
+                when (c) {
+                    '(' -> {
+                        depth++
+                        if (depth > max) max = depth
+                    }
+                    ')' -> if (depth > 0) depth--
+                }
+            }
+            return max
+        }
     }
 }
 
