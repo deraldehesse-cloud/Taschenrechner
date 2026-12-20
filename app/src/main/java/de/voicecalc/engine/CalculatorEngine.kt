@@ -243,6 +243,17 @@ class CalculatorEngine {
             .replace(Regex("""\s+"""), " ")
             .trim()
 
+        // SpeechRecognizer-Zeichen: Unicode-Minus, "8 x 8" als Mal, "8 : 2" als Durch
+        text = text.replace('–', '-').replace('−', '-')
+        text = MULT_X.replace(text) { m ->
+            val left = m.groupValues[1]
+            val before = if (m.range.first > 0) text[m.range.first - 1] else ' '
+            // Hex-Literal "0x1F" (ohne Leerzeichen, 0 am Zahlanfang) unangetastet lassen
+            if (left == "0" && m.groupValues[2].isEmpty() && !before.isDigit() && before != '.') m.value
+            else "$left * "
+        }
+        text = DIV_COLON.replace(text, "$1 / ")
+
         // Automatische ANS-Injection, falls Befehl direkt mit Operator startet (z. B. "* 3", "+ 10")
         val startsWithBinaryOp = text.startsWith("*") ||
             text.startsWith("/") ||
@@ -302,6 +313,9 @@ class CalculatorEngine {
     }
 
     private companion object {
+        // "x" bzw. ":" zwischen Zahl/Klammer und Zahl/Klammer; Variable x (z. B. "x + 5") bleibt
+        private val MULT_X = Regex("""(\d|\))(\s*)x\s*(?=[\d(])""")
+        private val DIV_COLON = Regex("""(\d|\))\s*:\s*(?=[\d(])""")
         val reservedKeywords = setOf("sin", "cos", "tan", "sqrt", "log", "ln", "pi", "e", "xor", "and", "or")
     }
 }
