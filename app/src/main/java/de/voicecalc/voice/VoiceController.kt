@@ -12,7 +12,7 @@ import android.speech.SpeechRecognizer
 class VoiceController(
     context: Context,
     private val onPartialResult: (String) -> Unit,
-    private val onFinalResult: (String) -> Unit,
+    private val onFinalResult: (List<String>) -> Unit,
     private val onListeningChanged: (Boolean) -> Unit,
     private val onHandsFreeStopped: () -> Unit,
     private val onError: (String) -> Unit
@@ -80,12 +80,14 @@ class VoiceController(
                     isListening = false
                     onListeningChanged(false)
 
-                    val spoken = results
+                    val candidates = results
                         ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                        ?.firstOrNull()
+                        ?.map { it.trim() }
+                        ?.filter { it.isNotBlank() }
+                        .orEmpty()
 
-                    if (!spoken.isNullOrBlank()) {
-                        onFinalResult(spoken)
+                    if (candidates.isNotEmpty()) {
+                        onFinalResult(candidates)
                     }
 
                     // Im Hands-Free-Modus nach kurzer Pause weiter zuhören
@@ -224,7 +226,7 @@ class VoiceController(
                 )
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, "de-DE")
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
                 putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false)
             }
 

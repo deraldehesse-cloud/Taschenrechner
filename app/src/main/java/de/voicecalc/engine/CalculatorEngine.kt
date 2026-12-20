@@ -18,11 +18,51 @@ class CalculatorEngine {
         saved["ans"]?.let { lastAnswer = it }
     }
 
+    /** Ersetzt den Variablenzustand vollständig (inkl. Entfernen fehlender Keys). */
+    private fun resetVariables(snapshot: Map<String, Double>) {
+        variables.clear()
+        variables.putAll(snapshot)
+        snapshot["ans"]?.let { lastAnswer = it }
+    }
+
     fun setVariable(name: String, value: Double) {
         val key = name.lowercase(Locale.GERMAN).trim()
         if (key.isNotEmpty()) {
             variables[key] = value
         }
+    }
+
+    /**
+     * Wertet Spracherkennungs-Kandidaten der Reihe nach aus.
+     * Erster fehlerfreier gewinnt; bei Totalausfall Fehler des ersten Kandidaten.
+     */
+    fun evaluateCandidates(candidates: List<String>, mode: CalcMode): CandidateResult {
+        val usable = candidates.map { it.trim() }.filter { it.isNotBlank() }
+        if (usable.isEmpty()) {
+            return CandidateResult(
+                "",
+                CalcResult(
+                    displayExpression = "",
+                    resultText = "Nicht verstanden",
+                    isError = true
+                )
+            )
+        }
+
+        val snapshot = getVariables()
+        for (c in usable) {
+            resetVariables(snapshot)
+            val res = evaluate(c, mode, isVoice = true)
+            if (!res.isError) {
+                return CandidateResult(c, res)
+            }
+        }
+
+        resetVariables(snapshot)
+        val first = usable.first()
+        val res = evaluate(first, mode, isVoice = true)
+        resetVariables(snapshot)
+        return CandidateResult(first, res)
     }
 
     fun evaluate(rawInput: String, mode: CalcMode, isVoice: Boolean = false): CalcResult {
@@ -334,7 +374,8 @@ internal fun friendlyError(e: Throwable, input: String, isVoice: Boolean): Strin
         return msg.ifBlank { "Ungültige Eingabe" }
     }
     if (e is IllegalArgumentException && msg.startsWith("Unbekannte Variable")) {
-        return msg
+        // Bei Sprache ist ein "unbekanntes Wort" schlicht nicht verstanden
+        return if (isVoice) "Nicht verstanden" else msg
     }
     return if (isVoice) "Nicht verstanden" else "Ungültige Eingabe"
 }

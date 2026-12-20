@@ -8,3 +8,9 @@ data class CalcResult(
     val isError: Boolean = false,
     val isFractionDisplay: Boolean = false
 )
+
+/** Ergebnis der Kandidaten-Auswertung: gewählter String + CalcResult. */
+data class CandidateResult(
+    val chosen: String,
+    val result: CalcResult
+)

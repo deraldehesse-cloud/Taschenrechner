@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import de.voicecalc.data.CalcStorage
+import de.voicecalc.engine.CalcResult
 import de.voicecalc.engine.CalculatorEngine
 import de.voicecalc.engine.FractionHelper
 import de.voicecalc.ui.model.CalcMode
@@ -264,8 +265,9 @@ class CalculatorViewModel(application: Application) : AndroidViewModel(applicati
         _uiState.update { it.copy(voiceTranscript = partial) }
     }
 
-    fun onVoiceFinal(spoken: String) {
-        val cmd = spoken.lowercase(Locale.GERMAN).trim()
+    fun onVoiceFinal(candidates: List<String>) {
+        // Sprachbefehle nur am ersten Kandidaten prüfen
+        val cmd = candidates.firstOrNull()?.lowercase(Locale.GERMAN)?.trim().orEmpty()
         when (cmd) {
             "stopp", "stop", "pause", "aufhören" -> {
                 _uiState.update {
@@ -289,7 +291,10 @@ class CalculatorViewModel(application: Application) : AndroidViewModel(applicati
 
             "verlauf löschen", "historie löschen" -> onClearAll()
 
-            else -> evaluateInput(spoken, isVoice = true)
+            else -> {
+                val picked = engine.evaluateCandidates(candidates, _uiState.value.mode)
+                applyResult(picked.result, shownInput = picked.chosen, isVoice = true)
+            }
         }
     }
 
@@ -306,8 +311,12 @@ class CalculatorViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     private fun evaluateInput(input: String, isVoice: Boolean) {
+        val res = engine.evaluate(input, _uiState.value.mode, isVoice = isVoice)
+        applyResult(res, shownInput = input, isVoice = isVoice)
+    }
+
+    private fun applyResult(res: CalcResult, shownInput: String, isVoice: Boolean) {
         val currentState = _uiState.value
-        val res = engine.evaluate(input, currentState.mode, isVoice = isVoice)
 
         val updatedHistory = if (!res.isError && res.displayExpression.isNotBlank()) {
             val newEntry = HistoryEntry(
@@ -330,7 +339,7 @@ class CalculatorViewModel(application: Application) : AndroidViewModel(applicati
                 lastNumericResult = if (!res.isError) res.numericValue else state.lastNumericResult,
                 isFractionView = res.isFractionDisplay,
                 secondaryReadout = res.secondaryReadout,
-                voiceTranscript = if (isVoice) input else "",
+                voiceTranscript = if (isVoice) shownInput else "",
                 history = updatedHistory,
                 variables = updatedVars,
                 justEvaluated = !res.isError,
