@@ -44,6 +44,7 @@ fun CalculatorScreen(
     onConvertUnitShortcut: (String) -> Unit,
     onStoreVariable: () -> Unit,
     onClear: () -> Unit,
+    onClearAll: () -> Unit,
     onBackspace: () -> Unit,
     onEvaluate: () -> Unit,
     onUseAns: () -> Unit,
@@ -131,6 +132,7 @@ fun CalculatorScreen(
         RetroLcdDisplay(
             state = state,
             onHistoryClick = onHistoryClick,
+            onClearHistory = onClearAll,
             modifier = Modifier.weight(1f)
         )
 
@@ -168,7 +170,8 @@ fun CalculatorScreen(
                 modifier = Modifier.weight(0.9f),
                 containerColor = RetroColors.KeyClear,
                 height = 52.dp,
-                fontSize = 15.sp
+                fontSize = 15.sp,
+                onLongClick = onClearAll
             )
         }
 

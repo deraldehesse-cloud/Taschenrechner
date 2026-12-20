@@ -11,11 +11,15 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -35,6 +39,7 @@ import de.voicecalc.ui.theme.RetroColors
 fun RetroLcdDisplay(
     state: CalculatorUiState,
     onHistoryClick: (HistoryEntry) -> Unit,
+    onClearHistory: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     // Äußerer schwarzer LCD-Rahmen
@@ -55,39 +60,55 @@ fun RetroLcdDisplay(
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            // Obere LCD-Hälfte: Scrollbarer Verlauf (antippbar)
-            LazyColumn(
+            // Obere LCD-Hälfte: Verlauf + dezentes Lösch-Icon
+            Box(
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxWidth(),
-                reverseLayout = true
+                    .fillMaxWidth()
             ) {
-                items(state.history, key = { it.id }) { entry ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onHistoryClick(entry) }
-                            .padding(vertical = 3.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = entry.expression,
-                            fontFamily = LcdFont,
-                            fontSize = 12.sp,
-                            color = RetroColors.LcdInkMuted,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = "= ${entry.result}",
-                            fontFamily = LcdFont,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = RetroColors.LcdInk
-                        )
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    reverseLayout = true
+                ) {
+                    items(state.history, key = { it.id }) { entry ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onHistoryClick(entry) }
+                                .padding(vertical = 3.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = entry.expression,
+                                fontFamily = LcdFont,
+                                fontSize = 12.sp,
+                                color = RetroColors.LcdInkMuted,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = "= ${entry.result}",
+                                fontFamily = LcdFont,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = RetroColors.LcdInk
+                            )
+                        }
                     }
+                }
+
+                if (state.history.isNotEmpty()) {
+                    Icon(
+                        imageVector = Icons.Rounded.DeleteSweep,
+                        contentDescription = "Verlauf löschen",
+                        tint = RetroColors.LcdInkMuted,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .size(16.dp)
+                            .clickable { onClearHistory() }
+                    )
                 }
             }
 
@@ -114,12 +135,13 @@ fun RetroLcdDisplay(
                 }
 
                 Text(
-                    text = state.expression.ifBlank { "BEREIT (${state.mode.label})" },
+                    text = state.expression,
                     fontFamily = LcdFont,
                     fontSize = 15.sp,
                     color = RetroColors.LcdInkMuted,
                     textAlign = TextAlign.End,
                     maxLines = 1,
+                    minLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -127,7 +149,7 @@ fun RetroLcdDisplay(
                 Text(
                     text = state.result,
                     fontFamily = LcdFont,
-                    fontSize = 34.sp,
+                    fontSize = if (state.isError) 20.sp else 34.sp,
                     fontWeight = FontWeight.Bold,
                     color = RetroColors.LcdInk,
                     textAlign = TextAlign.End,

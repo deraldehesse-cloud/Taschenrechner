@@ -1,8 +1,10 @@
 package de.voicecalc.ui.components
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,12 +29,14 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.voicecalc.ui.theme.RetroColors
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun RetroKey(
     label: String,
@@ -43,10 +47,29 @@ fun RetroKey(
     height: Dp = 48.dp,
     fontSize: TextUnit = 18.sp,
     icon: ImageVector? = null,
-    contentDescription: String? = null
+    contentDescription: String? = null,
+    onLongClick: (() -> Unit)? = null
 ) {
     val haptic = LocalHapticFeedback.current
     val shape = RoundedCornerShape(8.dp)
+
+    val clickModifier = if (onLongClick != null) {
+        Modifier.combinedClickable(
+            onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onClick()
+            },
+            onLongClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                onLongClick()
+            }
+        )
+    } else {
+        Modifier.clickable {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            onClick()
+        }
+    }
 
     Box(
         modifier = modifier
@@ -54,10 +77,7 @@ fun RetroKey(
             .clip(shape)
             .background(containerColor)
             .border(1.dp, Color.White.copy(alpha = 0.08f), shape)
-            .clickable {
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                onClick()
-            },
+            .then(clickModifier),
         contentAlignment = Alignment.Center
     ) {
         if (icon != null) {
@@ -122,12 +142,14 @@ fun PushToTalkKey(
                 modifier = Modifier.size(18.dp)
             )
             Text(
-                text = if (isListening) "HÖRE ZU..." else "HALTEN ZUM SPRECHEN",
+                text = if (isListening) "HÖRE ZU…" else "SPRECHEN",
                 color = Color.White,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 0.6.sp,
-                maxLines = 1
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }

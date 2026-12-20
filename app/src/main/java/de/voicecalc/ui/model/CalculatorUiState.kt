@@ -27,5 +27,6 @@ data class CalculatorUiState(
     val variables: Map<String, Double> = emptyMap(),
     val isListening: Boolean = false,
     val isHandsFree: Boolean = false,
-    val justEvaluated: Boolean = false
+    val justEvaluated: Boolean = false,
+    val isError: Boolean = false
 )

@@ -22,6 +22,7 @@ class CalculatorViewModel(application: Application) : AndroidViewModel(applicati
     private val engine = CalculatorEngine()
     private val storage = CalcStorage(application)
     private val idCounter = AtomicLong(System.currentTimeMillis())
+    private val clearTracker = ClearTapTracker()
 
     private val _uiState = MutableStateFlow(CalculatorUiState())
     val uiState: StateFlow<CalculatorUiState> = _uiState.asStateFlow()
@@ -60,25 +61,77 @@ class CalculatorViewModel(application: Application) : AndroidViewModel(applicati
 
     fun onKeyInput(key: String) {
         _uiState.update { state ->
-            val isContinuationOp = key in continuationOperators
-            val baseExpr = when {
-                state.justEvaluated && isContinuationOp -> {
-                    val ansText = state.lastNumericResult?.let { engine.formatNumber(it) } ?: state.result
-                    ansText
-                }
-                state.justEvaluated -> ""
-                else -> state.expression
+            // Nach Fehler: Anzeige leeren, Taste auf leerer Eingabe verarbeiten
+            val working = if (state.isError) {
+                state.copy(
+                    expression = "",
+                    result = "0",
+                    secondaryReadout = "",
+                    isError = false,
+                    isFractionView = false,
+                    justEvaluated = false
+                )
+            } else {
+                state
             }
 
-            state.copy(
+            val isContinuationOp = key in continuationOperators
+            val baseExpr = when {
+                working.justEvaluated && isContinuationOp -> {
+                    val ansText = working.lastNumericResult?.let { engine.formatNumber(it) } ?: working.result
+                    ansText
+                }
+                working.justEvaluated -> ""
+                else -> working.expression
+            }
+
+            working.copy(
                 expression = baseExpr + key,
                 justEvaluated = false,
-                isFractionView = false
+                isFractionView = false,
+                isError = false
             )
         }
     }
 
     fun onClear() {
+        if (clearTracker.registerTap()) {
+            onClearAll()
+            return
+        }
+        clearInput()
+    }
+
+    fun onClearAll() {
+        _uiState.update { state ->
+            state.copy(
+                expression = "",
+                result = "0",
+                secondaryReadout = "",
+                voiceTranscript = "Verlauf geleert",
+                isFractionView = false,
+                justEvaluated = false,
+                isError = false,
+                history = emptyList()
+            )
+        }
+        viewModelScope.launch { storage.saveHistory(emptyList()) }
+    }
+
+    fun onBackspace() {
+        if (_uiState.value.isError) {
+            clearInput()
+            return
+        }
+        _uiState.update { state ->
+            state.copy(
+                expression = state.expression.dropLast(1),
+                justEvaluated = false
+            )
+        }
+    }
+
+    private fun clearInput() {
         _uiState.update { state ->
             state.copy(
                 expression = "",
@@ -86,16 +139,8 @@ class CalculatorViewModel(application: Application) : AndroidViewModel(applicati
                 secondaryReadout = "",
                 voiceTranscript = "",
                 isFractionView = false,
-                justEvaluated = false
-            )
-        }
-    }
-
-    fun onBackspace() {
-        _uiState.update { state ->
-            state.copy(
-                expression = state.expression.dropLast(1),
-                justEvaluated = false
+                justEvaluated = false,
+                isError = false
             )
         }
     }
@@ -236,17 +281,13 @@ class CalculatorViewModel(application: Application) : AndroidViewModel(applicati
                         secondaryReadout = "",
                         voiceTranscript = "Gelöscht",
                         isFractionView = false,
-                        justEvaluated = false
+                        justEvaluated = false,
+                        isError = false
                     )
                 }
             }
 
-            "verlauf löschen", "historie löschen" -> {
-                _uiState.update {
-                    it.copy(history = emptyList(), voiceTranscript = "Verlauf geleert")
-                }
-                viewModelScope.launch { storage.saveHistory(emptyList()) }
-            }
+            "verlauf löschen", "historie löschen" -> onClearAll()
 
             else -> evaluateInput(spoken, isVoice = true)
         }
@@ -292,7 +333,8 @@ class CalculatorViewModel(application: Application) : AndroidViewModel(applicati
                 voiceTranscript = if (isVoice) input else "",
                 history = updatedHistory,
                 variables = updatedVars,
-                justEvaluated = !res.isError
+                justEvaluated = !res.isError,
+                isError = res.isError
             )
         }
 

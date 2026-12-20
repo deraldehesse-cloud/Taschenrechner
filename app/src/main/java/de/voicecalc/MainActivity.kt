@@ -148,6 +148,7 @@ private fun VoiceCalcApp(
         onConvertUnitShortcut = viewModel::onConvertUnitShortcut,
         onStoreVariable = viewModel::onStoreVariable,
         onClear = viewModel::onClear,
+        onClearAll = viewModel::onClearAll,
         onBackspace = viewModel::onBackspace,
         onEvaluate = viewModel::onEvaluate,
         onUseAns = viewModel::onUseAns,

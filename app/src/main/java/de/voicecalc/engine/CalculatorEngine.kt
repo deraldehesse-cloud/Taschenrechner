@@ -75,6 +75,10 @@ class CalculatorEngine {
         val expr = normalizeExpression(input, isVoice)
 
         return try {
+            // Überzählige ")" melden; fehlende ")" schließt normalizeExpression selbst (z. B. "sin(30")
+            if (input.count { it == ')' } > input.count { it == '(' }) {
+                throw IllegalArgumentException("Klammer nicht geschlossen")
+            }
             val value = MathEvaluator(expr, variables).parse()
             if (value.isNaN() || value.isInfinite()) {
                 return CalcResult(
@@ -106,7 +110,7 @@ class CalculatorEngine {
         } catch (e: Exception) {
             CalcResult(
                 displayExpression = input,
-                resultText = e.message ?: "Fehler",
+                resultText = friendlyError(e, input, isVoice),
                 isError = true
             )
         }
@@ -300,4 +304,23 @@ class CalculatorEngine {
     private companion object {
         val reservedKeywords = setOf("sin", "cos", "tan", "sqrt", "log", "ln", "pi", "e", "xor", "and", "or")
     }
+}
+
+/** Deutsche Fehlermeldungen für den Catch-Zweig. */
+internal fun friendlyError(e: Throwable, input: String, isVoice: Boolean): String {
+    val msg = e.message.orEmpty()
+    if (e is ArithmeticException && msg.contains("Division durch 0")) {
+        return "Durch 0 nicht möglich"
+    }
+    val parenMismatch = input.count { it == ')' } > input.count { it == '(' }
+    if (parenMismatch || msg.contains("Klammer nicht geschlossen")) {
+        return "Klammer nicht geschlossen"
+    }
+    if (e is ArithmeticException) {
+        return msg.ifBlank { "Ungültige Eingabe" }
+    }
+    if (e is IllegalArgumentException && msg.startsWith("Unbekannte Variable")) {
+        return msg
+    }
+    return if (isVoice) "Nicht verstanden" else "Ungültige Eingabe"
 }

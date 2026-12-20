@@ -103,7 +103,7 @@ class VoiceController(
                             if (isHandsFreeActive && !pausedByLifecycle) {
                                 scheduleHandsFreeRestart(delayMs = 600L)
                             } else if (!pausedByLifecycle) {
-                                onError("Nichts verstanden")
+                                onError("Nicht verstanden")
                             }
                         }
 
