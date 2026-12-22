@@ -39,7 +39,7 @@ class CalculatorEngine {
 
     fun setVariable(name: String, value: Double) {
         val key = name.lowercase(Locale.GERMAN).trim()
-        if (key.isNotEmpty()) {
+        if (key.isNotEmpty() && !isReservedName(key)) {
             variables[key] = value
         }
     }
@@ -230,7 +230,7 @@ class CalculatorEngine {
             if (maxParenDepth(expr) > MAX_PAREN_DEPTH) {
                 return CalcResult(input, "Ungültige Eingabe", isError = true)
             }
-            val value = MathEvaluator(expr, variables).parse()
+            val value = MathEvaluator(expr, variables, angleMode).parse()
             if (value.isNaN()) {
                 return CalcResult(
                     displayExpression = input,
@@ -248,7 +248,7 @@ class CalculatorEngine {
             updateAns(value)
 
             val formatted = formatNumber(value)
-            val secondary = buildSecondaryReadout(value, mode, wantFraction, wantHex, wantBin)
+            val secondary = buildSecondaryReadout(value, mode, wantFraction, wantHex, wantBin, expr)
 
             val fractionText = if (wantFraction) FractionHelper.toFractionString(value) else null
             val mainResult = when {
@@ -259,7 +259,7 @@ class CalculatorEngine {
             }
 
             CalcResult(
-                displayExpression = expr.replace("*", "×").replace("/", "÷"),
+                displayExpression = NROOT_WORD.replace(expr, "ⁿ√").replace("*", "×").replace("/", "÷"),
                 resultText = mainResult,
                 numericValue = value,
                 secondaryReadout = secondary,
@@ -342,6 +342,13 @@ class CalculatorEngine {
         // g) Kompakten Bruch nach "geteilt durch" / "dividiert durch" / "durch" klammern
         text = GERMAN_COMPACT_FRAC_AFTER_DIV.replace(text, "$1$2($3)")
 
+        // h) Kompakten Bruch-Exponent nach "hoch" / "^" klammern (z. B. "27 hoch 1/3", "8 hoch minus 1/3")
+        text = GERMAN_FRAC_EXPONENT.replace(text) { m ->
+            val op = m.groupValues[1]
+            val sign = if (m.groupValues[2].isNotEmpty()) "-" else ""
+            "$op ($sign${m.groupValues[3]})"
+        }
+
         return text
     }
 
@@ -384,6 +391,26 @@ class CalculatorEngine {
             text = VOICE_POWER_REF.replace(text) { m ->
                 if (m.groupValues[1] == "kubik") "ans ^ 3" else "ans ^ 2"
             }
+            // n-te Wurzeln vor kubik/quadrat und vor "wurzel" -> sqrt
+            text = GERMAN_NTH_ROOT_WORD.replace(text) { m ->
+                val n = if (m.groupValues[1].isNotEmpty()) {
+                    3
+                } else {
+                    GERMAN_ORDINAL_ROOT_MAP[m.groupValues[2]] ?: return@replace m.value
+                }
+                "$n nroot "
+            }
+            text = GERMAN_NTH_ROOT_DIGIT.replace(text, "$1 nroot ")
+            // Inverse Trigonometrie vor sinus/kosinus/tangens
+            text = GERMAN_ASIN.replace(text, "asin ")
+            text = GERMAN_ACOS.replace(text, "acos ")
+            text = GERMAN_ATAN.replace(text, "atan ")
+            // Fakultät, Betrag, Kehrwert, Exponentialfunktion
+            text = GERMAN_FACT_PREFIX.replace(text, "fact ")
+            text = GERMAN_FACT_POSTFIX.replace(text, "!")
+            text = GERMAN_ABS.replace(text, "abs ")
+            text = GERMAN_RECIP.replace(text, "recip ")
+            text = GERMAN_EXP.replace(text, "exp ")
             text = text
                 .replace(Regex("""\bund das\b"""), "ans")
                 .replace(Regex("""\bdas ergebnis\b"""), "ans")
@@ -396,7 +423,6 @@ class CalculatorEngine {
                 .replace("²", " ^ 2 ")
                 .replace("³", " ^ 3 ")
                 .replace(Regex("""\bmehrwertsteuer\b"""), "")
-                .replace(Regex("""\bgrad\b"""), "")
                 .trim()
         }
         text = text
@@ -477,6 +503,17 @@ class CalculatorEngine {
             text = text.replace(Regex("""%\s*von\b"""), "/100*")
         }
 
+        // Komma-Trenner in nthroot(...) vor Komma->Punkt in ';' wandeln
+        text = normalizeNthRootCommas(text)
+        // modulo/mod als Wort für alle Eingaben
+        text = MODULO_WORD.replace(text, " mod ")
+        // "ⁿ√" vor der √-Ersetzung durch " nroot " ersetzen
+        text = text.replace("ⁿ√", " nroot ")
+        // Nur Sprache (DE & EN): "<n>√" vor √-Ersetzung als n-te Wurzel ("3√27", "2 + 3√27")
+        if (isVoice) {
+            text = VOICE_DIGIT_RADICAL.replace(text, "$1 nroot ")
+        }
+
         // Direkte UI-Symbole
         text = text
             .replace("×", "*")
@@ -485,8 +522,8 @@ class CalculatorEngine {
             .replace("√", "sqrt ")
             .replace("π", "pi")
             .replace(",", ".")
-            .replace(Regex("""(\d)\s*\.\s*(\d)"""), "$1.$2")
-            .replace(Regex("""\s+"""), " ")
+            .replace(DECIMAL_DOT_SPACES, "$1.$2")
+            .replace(MULTI_SPACE, " ")
             .trim()
 
         // SpeechRecognizer-Zeichen: Unicode-Minus, "8 x 8" als Mal, "8 : 2" als Durch
@@ -500,7 +537,30 @@ class CalculatorEngine {
         }
         text = DIV_COLON.replace(text, "$1 / ")
 
-        // Automatische ANS-Injection, falls Befehl direkt mit Operator startet (z. B. "* 3", "+ 10")
+        // Sprache: "°" (nicht vor C/F/K) und deutsches "grad" nach Winkelmodus auflösen;
+        // kompakten Bruch hinter nroot/recip klammern
+        if (isVoice) {
+            text = if (angleMode == AngleMode.RAD) {
+                VOICE_NUM_DEGREE_SIGN.replace(text, "($1*pi/180)")
+            } else {
+                VOICE_DEGREE_SIGN.replace(text, "")
+            }
+            if (isGermanVoice) {
+                text = if (angleMode == AngleMode.RAD) {
+                    VOICE_NUM_GRAD.replace(text, "($1*pi/180)")
+                } else {
+                    VOICE_GRAD_WORD.replace(text, "")
+                }
+            }
+            text = COMPACT_FRAC_AFTER_NROOT_RECIP.replace(text) { m ->
+                val op = m.groupValues[1]
+                val sign = if (m.groupValues[3].isNotEmpty()) "-" else ""
+                "$op ($sign${m.groupValues[4]})"
+            }
+            text = MULTI_SPACE.replace(text, " ").trim()
+        }
+
+        // Automatische ANS-Injection, falls Befehl direkt mit Operator startet (z. B. "* 3", "+ 10", "!", "mod 5")
         val startsWithBinaryOp = text.startsWith("*") ||
             text.startsWith("/") ||
             text.startsWith("+") ||
@@ -509,6 +569,8 @@ class CalculatorEngine {
             text.startsWith("|") ||
             text.startsWith("<<") ||
             text.startsWith(">>") ||
+            text.startsWith("!") ||
+            text.startsWith("mod ") ||
             (isVoice && text.startsWith("- "))
 
         if (startsWithBinaryOp) {
@@ -524,14 +586,67 @@ class CalculatorEngine {
         return text.trim()
     }
 
+    /**
+     * Ersetzt das Argument-Trennkomma in nthroot(...) auf Klammerebene 1 durch ';',
+     * bevor Dezimalkommas zu '.' werden.
+     */
+    private fun normalizeNthRootCommas(input: String): String {
+        if (!input.contains("nthroot")) return input
+        val chars = input.toCharArray()
+        var i = 0
+        while (i < chars.size) {
+            val idx = input.indexOf("nthroot", i)
+            if (idx < 0) break
+            val beforeOk = idx == 0 || (!input[idx - 1].isLetterOrDigit() && input[idx - 1] != '_')
+            var j = idx + 7
+            while (j < chars.size && chars[j].isWhitespace()) j++
+            if (beforeOk && j < chars.size && chars[j] == '(') {
+                var depth = 0
+                var hasSemicolon = false
+                val commaPositions = mutableListOf<Int>()
+                var k = j
+                while (k < chars.size) {
+                    when (chars[k]) {
+                        '(' -> depth++
+                        ')' -> {
+                            depth--
+                            if (depth == 0) break
+                        }
+                        ';' -> if (depth == 1) hasSemicolon = true
+                        ',' -> if (depth == 1) commaPositions.add(k)
+                    }
+                    k++
+                }
+                if (!hasSemicolon && commaPositions.isNotEmpty()) {
+                    val sepIdx = if (commaPositions.size == 1) {
+                        commaPositions[0]
+                    } else {
+                        commaPositions.firstOrNull { pos -> pos + 1 < chars.size && chars[pos + 1].isWhitespace() }
+                    }
+                    if (sepIdx != null) {
+                        chars[sepIdx] = ';'
+                    }
+                }
+                i = j + 1
+            } else {
+                i = idx + 7
+            }
+        }
+        return String(chars)
+    }
+
     private fun buildSecondaryReadout(
         value: Double,
         mode: CalcMode,
         wantFraction: Boolean,
         wantHex: Boolean,
-        wantBin: Boolean
+        wantBin: Boolean,
+        expr: String = ""
     ): String {
         val parts = mutableListOf<String>()
+        if (angleMode == AngleMode.RAD && TRIG_FUNCTION_WORD.containsMatchIn(expr)) {
+            parts.add("RAD")
+        }
         if (mode == CalcMode.PROG || wantHex || wantBin) {
             val l = value.toLong()
             parts.add("HEX: ${l.toString(16).uppercase()}")
@@ -614,6 +729,64 @@ class CalculatorEngine {
         private val GERMAN_COMPACT_FRAC_AFTER_DIV = Regex(
             """(?<![\p{L}\p{N}_])((?:geteilt|dividiert)\s+durch|durch)(\s+)(\d+/\d+)(?![/\d])"""
         )
+        private val GERMAN_FRAC_EXPONENT = Regex(
+            """((?<![\p{L}\p{N}_])hoch(?![\p{L}\p{N}_])|\^)\s*((?:-|−|–|(?<![\p{L}\p{N}_])minus(?![\p{L}\p{N}_]))\s*)?(\d+/\d+)(?![/\d]|[.,]\d)"""
+        )
+
+        private val GERMAN_ORDINAL_ROOT_MAP = mapOf(
+            "zweite" to 2, "zweiten" to 2,
+            "dritte" to 3, "dritten" to 3,
+            "vierte" to 4, "vierten" to 4,
+            "fünfte" to 5, "fünften" to 5,
+            "sechste" to 6, "sechsten" to 6,
+            "siebte" to 7, "siebten" to 7,
+            "siebente" to 7, "siebenten" to 7,
+            "achte" to 8, "achten" to 8,
+            "neunte" to 9, "neunten" to 9,
+            "zehnte" to 10, "zehnten" to 10
+        )
+        private val GERMAN_NTH_ROOT_WORD = Regex(
+            """(?<![\p{L}\p{N}_])(?:(?:die|der)\s+)?(?:(kubikwurzel|kubik\s+wurzel)|((?:zweite|dritte|vierte|fünfte|sechste|siebente|siebte|achte|neunte|zehnte)n?)\s+wurzel)(?:\s+(?:aus|von))?(?![\p{L}\p{N}_])"""
+        )
+        private val GERMAN_NTH_ROOT_DIGIT = Regex(
+            """(?<![\p{L}\p{N}_.])(?:(?:die|der)\s+)?(\d{1,3})(?:\.|\s*-?\s*ten?)\s*wurzel(?:\s+(?:aus|von))?(?![\p{L}\p{N}_])"""
+        )
+        private val GERMAN_ASIN = Regex(
+            """(?<![\p{L}\p{N}_])(?:arcsin|asin|arkussinus|arcussinus|arkus\s+sinus|arcus\s+sinus|arc\s+sinus|inverse[rn]?\s+sinus)(?:\s+(?:von|aus))?(?![\p{L}\p{N}_])"""
+        )
+        private val GERMAN_ACOS = Regex(
+            """(?<![\p{L}\p{N}_])(?:arccos|acos|arkuskosinus|arcuskosinus|arkuscosinus|arcuscosinus|arkus\s+[kc]osinus|arcus\s+[kc]osinus|arc\s+[kc]osinus|inverse[rn]?\s+[kc]osinus)(?:\s+(?:von|aus))?(?![\p{L}\p{N}_])"""
+        )
+        private val GERMAN_ATAN = Regex(
+            """(?<![\p{L}\p{N}_])(?:arctan|atan|arkustangens|arcustangens|arkus\s+tangens|arcus\s+tangens|arc\s+tangens|inverse[rn]?\s+tangens)(?:\s+(?:von|aus))?(?![\p{L}\p{N}_])"""
+        )
+        private val GERMAN_FACT_PREFIX = Regex("""(?<![\p{L}\p{N}_])fakultät\s+(?:von|aus)(?![\p{L}\p{N}_])""")
+        private val GERMAN_FACT_POSTFIX = Regex("""(?<![\p{L}\p{N}_])fakultät(?![\p{L}\p{N}_])""")
+        private val GERMAN_ABS = Regex(
+            """(?<![\p{L}\p{N}_])(?:absolutbetrag|absolutwert|betrag)(?:\s+(?:von|aus))?(?![\p{L}\p{N}_])"""
+        )
+        private val GERMAN_RECIP = Regex(
+            """(?<![\p{L}\p{N}_])kehrwert(?:\s+(?:von|aus))?(?![\p{L}\p{N}_])"""
+        )
+        private val GERMAN_EXP = Regex(
+            """(?<![\p{L}\p{N}_])exponentialfunktion(?:\s+(?:von|aus))?(?![\p{L}\p{N}_])"""
+        )
+
+        private val MODULO_WORD = Regex("""(?<![\p{L}\p{N}_])(?:modulo|mod)(?![\p{L}\p{N}_])""")
+        private val NROOT_WORD = wordRegex("nroot")
+        private val TRIG_FUNCTION_WORD = Regex("""(?<![\p{L}\p{N}_])(?:a?(?:sin|cos|tan))(?![\p{L}\p{N}_])""")
+        private val VOICE_DIGIT_RADICAL = Regex("""(?<![\d.,)\p{L}])(\d+)\s*√\s*""")
+        private val VOICE_NUM_DEGREE_SIGN = Regex("""(?<![\p{L}\p{N}_.])(\d+(?:\.\d+)?)\s*°(?!\s*[cfk](?![\p{L}\p{N}_]))""")
+        private val VOICE_DEGREE_SIGN = Regex("""°(?!\s*[cfk](?![\p{L}\p{N}_]))""")
+        private val VOICE_NUM_GRAD = Regex(
+            """(?<![\p{L}\p{N}_.])(\d+(?:\.\d+)?)\s*grad(?![\p{L}\p{N}_])(?!\s*(?:celsius|fahrenheit|kelvin)(?![\p{L}\p{N}_]))"""
+        )
+        private val VOICE_GRAD_WORD = wordRegex("grad")
+        private val COMPACT_FRAC_AFTER_NROOT_RECIP = Regex(
+            """(?<![\p{L}\p{N}_])(nroot|recip)(\s+)((?:-\s*)?)(\d+/\d+)(?![/\d]|[.,]\d)"""
+        )
+        private val DECIMAL_DOT_SPACES = Regex("""(\d)\s*\.\s*(\d)""")
+        private val MULTI_SPACE = Regex("""\s+""")
 
         // "x" bzw. ":" zwischen Zahl/Klammer und Zahl/Klammer; Variable x (z. B. "x + 5") bleibt
         private val MULT_X = Regex("""(\d|\))(\s*)x\s*(?=[\d(])""")
@@ -641,7 +814,22 @@ class CalculatorEngine {
         )
         // Funktionswörter, auf die sich "daraus"/"davon" beziehen können (längere zuerst)
         private const val VOICE_FUNCTION_WORDS =
-            "quersumme|quadratwurzel|wurzel|natürlicher logarithmus|logarithmus|sinus|kosinus|cosinus|tangens"
+            "natürlicher logarithmus|" +
+                "exponentialfunktion|" +
+                "arkuskosinus|arcuskosinus|arkuscosinus|arcuscosinus|" +
+                "arkustangens|arcustangens|" +
+                "arkussinus|arcussinus|" +
+                "arkus kosinus|arcus kosinus|arkus cosinus|arcus cosinus|arc kosinus|arc cosinus|" +
+                "arkus tangens|arcus tangens|arc tangens|" +
+                "arkus sinus|arcus sinus|arc sinus|" +
+                "inverse[rn]?\\s+kosinus|inverse[rn]?\\s+cosinus|inverse[rn]?\\s+tangens|inverse[rn]?\\s+sinus|" +
+                "quadratwurzel|kubikwurzel|kubik\\s+wurzel|" +
+                "(?:zweite|dritte|vierte|fünfte|sechste|siebente|siebte|achte|neunte|zehnte)n?\\s+wurzel|" +
+                "\\d{1,3}(?:\\.|\\s*-?\\s*ten?)\\s*wurzel|" +
+                "absolutbetrag|absolutwert|" +
+                "logarithmus|quersumme|fakultät|kehrwert|" +
+                "arcsin|arccos|arctan|asin|acos|atan|" +
+                "kosinus|cosinus|tangens|sinus|betrag|wurzel"
         private val VOICE_FUNCTION_ARTICLE =
             Regex("""(?<![\p{L}\p{N}_])(?:die|der|den)\s+(?=(?:$VOICE_FUNCTION_WORDS)(?![\p{L}\p{N}_]))""")
         private val VOICE_FUNCTION_REF =
@@ -652,7 +840,12 @@ class CalculatorEngine {
         fun wordRegex(word: String): Regex =
             Regex("""(?<![\p{L}\p{N}_])${Regex.escape(word)}(?![\p{L}\p{N}_])""")
 
-        val reservedKeywords = setOf("sin", "cos", "tan", "sqrt", "quersumme", "log", "ln", "pi", "e", "xor", "and", "or")
+        val reservedKeywords = setOf(
+            "sin", "cos", "tan", "asin", "acos", "atan",
+            "sqrt", "nthroot", "nroot",
+            "quersumme", "log", "ln", "exp", "abs", "fact", "recip", "mod",
+            "pi", "e", "xor", "and", "or"
+        )
 
         /** Maximale verschachtelte Klammertiefe. */
         private fun maxParenDepth(expr: String): Int {
