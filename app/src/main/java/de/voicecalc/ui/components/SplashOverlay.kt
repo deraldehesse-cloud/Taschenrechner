@@ -17,16 +17,16 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import de.voicecalc.R
-import de.voicecalc.ui.theme.RetroColors
 import kotlinx.coroutines.delay
 
-private const val LOGO_ASPECT_RATIO = 384f / 512f
+private const val LOGO_ASPECT_RATIO = 3f / 4f
 
 @Composable
 fun SplashOverlay(onFinished: () -> Unit) {
@@ -51,7 +51,7 @@ fun SplashOverlay(onFinished: () -> Unit) {
         modifier = Modifier
             .fillMaxSize()
             .graphicsLayer { alpha = overlayAlpha.value }
-            .background(RetroColors.Chassis)
+            .background(Color.Black)
             .pointerInput(Unit) {
                 awaitPointerEventScope {
                     while (true) {
@@ -64,7 +64,7 @@ fun SplashOverlay(onFinished: () -> Unit) {
     ) {
         val cardWidth = minOf(maxWidth * 0.70f, maxHeight * 0.60f * LOGO_ASPECT_RATIO)
         Image(
-            painter = painterResource(id = R.drawable.attic_guy_logo),
+            painter = painterResource(id = R.drawable.attic_guy_productions_dark),
             contentDescription = "Attic Guy Production",
             contentScale = ContentScale.Fit,
             modifier = Modifier
