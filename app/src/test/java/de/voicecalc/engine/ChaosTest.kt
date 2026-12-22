@@ -1,5 +1,6 @@
 package de.voicecalc.engine
 
+import de.voicecalc.ui.model.AngleMode
 import de.voicecalc.ui.model.AppLanguage
 import de.voicecalc.ui.model.CalcMode
 import org.junit.Assert.assertTrue
@@ -18,7 +19,11 @@ class ChaosTest {
         "Nicht verstanden",
         "Wurzel aus negativer Zahl",
         "Logarithmus undefiniert",
-        "Ergebnis zu groß"
+        "Ergebnis zu groß",
+        "Wurzel nicht definiert",
+        "Nur Werte von -1 bis 1",
+        "Fakultät nicht definiert",
+        "Tangens nicht definiert"
     )
 
     private val alphabet = buildString {
@@ -26,7 +31,7 @@ class ChaosTest {
         append("abcdefghijklmnopqrstuvwxyzäöüß")
         append("ABCDEFGHIJKLMNOPQRSTUVWXYZ")
         append("mal plus minus durch hoch wurzel prozent komma euro")
-        append("😀√")
+        append("😀√ⁿ!°;")
     }.toList()
 
     private val fixedCases = listOf(
@@ -60,7 +65,30 @@ class ChaosTest {
         "0x",
         "0xZZ",
         "0b",
-        "0b2"
+        "0b2",
+        "!",
+        "!!!!",
+        "170!!",
+        "9".repeat(20) + "!",
+        "nthroot(",
+        "nthroot(,)",
+        "nthroot(0,0)",
+        "nthroot(".repeat(30),
+        "ⁿ√(",
+        "3ⁿ√(",
+        "3√",
+        "mod",
+        "5 mod",
+        "asin(",
+        "abs(",
+        "exp(1000)",
+        "10^999",
+        "°",
+        "kubikwurzel",
+        "hoch 1/3",
+        "8 hoch 1/0",
+        "cube root of",
+        "factorial"
     )
 
     private val allowedExactEn = setOf(
@@ -70,7 +98,11 @@ class ChaosTest {
         "Not understood",
         "Root of negative number",
         "Logarithm undefined",
-        "Result too large"
+        "Result too large",
+        "Root undefined",
+        "Only values from -1 to 1",
+        "Factorial undefined",
+        "Tangent undefined"
     )
 
     private val englishAlphabet = buildString {
@@ -93,6 +125,9 @@ class ChaosTest {
         "times", "multiplied by", "divided by", "over", "plus", "minus",
         "open parenthesis", "close parenthesis", "bitwise", "and", "or", "xor",
         "as a fraction", "in hex", "in binary", "into", "inches", "millimeters", "celsius", "fahrenheit",
+        "cube root of", "fourth root of", "0th root of", "factorial", "factorial of", "arcsin of", "inverse sine of",
+        "absolute value of", "reciprocal of", "mod", "modulo", "to the", "to the power of", "1/3", "e", "3√",
+        "nthroot(", "ⁿ√(", "!", "asin(", "abs(", "exp(", "°",
         "3/5", "1,000", "1.125", "$", "?", "=", "(", ")"
     )
 
@@ -142,6 +177,7 @@ class ChaosTest {
             for (mode in modes) {
                 for (voice in listOf(true, false)) {
                     val engine = CalculatorEngine()
+                    engine.angleMode = AngleMode.entries[rng.nextInt(AngleMode.entries.size)]
                     val res = try {
                         engine.evaluate(input, mode, isVoice = voice)
                     } catch (t: Throwable) {
@@ -169,6 +205,43 @@ class ChaosTest {
                 )
             }
             assertValidResult(picked.result, candidates.joinToString("|"))
+        }
+    }
+
+    private val scientificTokens = listOf(
+        "nthroot(", "ⁿ√(", "!", "mod", "asin(", "acos(", "atan(", "abs(", "exp(", "sin(", "tan(", "√(",
+        "°", "3√", "fakultät", "kubikwurzel", "wurzel aus", "hoch 1/3", "hoch", "cube root of", "factorial",
+        "kehrwert von", "betrag von", "arcsin von", "davon", "that", "e", "pi", "ans",
+        "0", "1", "2", "3", "27", "90", "170", "171", "2,5", "1/3",
+        "+", "-", "*", "/", "^", "(", ")", ",", ";", "minus"
+    )
+
+    @Test
+    fun `fuzz wissenschaftliche tokens in DEG und RAD`() {
+        val rng = Random(seed = 132)
+        val inputs = List(1500) {
+            val separator = if (rng.nextBoolean()) " " else ""
+            List(rng.nextInt(1, 10)) { scientificTokens[rng.nextInt(scientificTokens.size)] }.joinToString(separator)
+        }
+        for (input in inputs) {
+            for (language in AppLanguage.entries) {
+                for (angle in AngleMode.entries) {
+                    for (voice in listOf(true, false)) {
+                        val engine = CalculatorEngine()
+                        engine.language = language
+                        engine.angleMode = angle
+                        val res = try {
+                            engine.evaluate(input, CalcMode.SCI, isVoice = voice)
+                        } catch (t: Throwable) {
+                            throw AssertionError(
+                                "Throwable bei Eingabe=\"$input\" $language $angle voice=$voice: $t",
+                                t
+                            )
+                        }
+                        if (language == AppLanguage.DE) assertValidResult(res, input) else assertValidResultEn(res, input)
+                    }
+                }
+            }
         }
     }
 
@@ -216,6 +289,7 @@ class ChaosTest {
             for (mode in modes) {
                 for (voice in listOf(true, false)) {
                     val engine = CalculatorEngine().apply { language = AppLanguage.EN }
+                    engine.angleMode = AngleMode.entries[rng.nextInt(AngleMode.entries.size)]
                     val res = try {
                         engine.evaluate(input, mode, isVoice = voice)
                     } catch (t: Throwable) {
