@@ -342,6 +342,8 @@ class MathEvaluator(
                 "quersumme" -> quersumme(parseUnary(consumeTrailingPercent = true))
                 "pi" -> PI
                 "e" -> E
+                // "ⁿ√(27)" ohne Wurzelgrad davor: internen Namen nicht anzeigen
+                "nroot" -> throw IllegalArgumentException("Ungültige Eingabe")
                 else -> variables[name] ?: throw IllegalArgumentException("Unbekannte Variable: $name")
             }
         }
@@ -387,9 +389,8 @@ class MathEvaluator(
 internal fun snapNearInteger(value: Double): Double {
     if (!value.isFinite()) return value
     val r = round(value)
-    if (abs(value - r) <= 1e-12 * max(1.0, abs(r))) {
-        return if (r == 0.0) 0.0 else r
-    }
+    // Nahe 0 nicht runden: sehr kleine Ergebnisse wie 10^(-12.5) sind kein Rauschen
+    if (r != 0.0 && abs(value - r) <= 1e-12 * max(1.0, abs(r))) return r
     return value
 }
 

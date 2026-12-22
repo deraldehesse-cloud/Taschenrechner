@@ -169,4 +169,17 @@ class ScientificEngineTest {
             listOf("x", "preis").filter { engine.isReservedName(it) }
         assertTrue("Falsch eingestuft: $wrong", wrong.isEmpty())
     }
+
+    @Test
+    fun `Wurzeltaste ohne Grad meldet ungueltige Eingabe`() {
+        val res = CalculatorEngine().evaluate("ⁿ√(27)", CalcMode.SCI)
+        assertTrue(res.isError)
+        assertEquals("Ungültige Eingabe", res.resultText)
+    }
+
+    @Test
+    fun `sehr kleine Potenz wird nicht auf null gerundet`() {
+        val res = CalculatorEngine().evaluate("10^(-12,5)", CalcMode.SCI)
+        assertEquals(3.162277660168379E-13, res.numericValue!!, 1e-20)
+    }
 }

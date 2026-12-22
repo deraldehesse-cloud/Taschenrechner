@@ -408,8 +408,8 @@ class CalculatorEngine {
             // Fakultät, Betrag, Kehrwert, Exponentialfunktion
             text = GERMAN_FACT_PREFIX.replace(text, "fact ")
             text = GERMAN_FACT_POSTFIX.replace(text, "!")
-            text = GERMAN_ABS.replace(text, "abs ")
-            text = GERMAN_RECIP.replace(text, "recip ")
+            text = GERMAN_ABS.replace(text) { m -> if (isOwnVariable(m.value)) m.value else "abs " }
+            text = GERMAN_RECIP.replace(text) { m -> if (isOwnVariable(m.value)) m.value else "recip " }
             text = GERMAN_EXP.replace(text, "exp ")
             text = text
                 .replace(Regex("""\bund das\b"""), "ans")
@@ -659,6 +659,9 @@ class CalculatorEngine {
         return parts.joinToString("  |  ")
     }
 
+    /** Eigene Variable wie "betrag" hat Vorrang vor dem Funktionswort; "betrag von …" bleibt die Funktion. */
+    private fun isOwnVariable(word: String): Boolean = word in variables
+
     private fun updateAns(value: Double) {
         lastAnswer = value
         variables["ans"] = value
@@ -783,7 +786,7 @@ class CalculatorEngine {
         )
         private val VOICE_GRAD_WORD = wordRegex("grad")
         private val COMPACT_FRAC_AFTER_NROOT_RECIP = Regex(
-            """(?<![\p{L}\p{N}_])(nroot|recip)(\s+)((?:-\s*)?)(\d+/\d+)(?![/\d]|[.,]\d)"""
+            """(?<![\p{L}\p{N}_])(nroot|recip|asin|acos|atan|exp|abs)(\s+)((?:-\s*)?)(\d+/\d+)(?![/\d]|[.,]\d)"""
         )
         private val DECIMAL_DOT_SPACES = Regex("""(\d)\s*\.\s*(\d)""")
         private val MULTI_SPACE = Regex("""\s+""")

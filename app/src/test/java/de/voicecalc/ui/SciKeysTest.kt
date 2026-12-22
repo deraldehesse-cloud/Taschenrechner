@@ -37,4 +37,12 @@ class SciKeysTest {
         assertEquals("x!", factorialKey.label)
         assertEquals("!", factorialKey.input)
     }
+
+    @Test
+    fun powerOfTenAfterNumberMultiplies() {
+        org.junit.Assert.assertEquals("2×10^(", appendKey("2", "10^("))
+        org.junit.Assert.assertEquals("2×10^(", appendKey("2×", "10^("))
+        org.junit.Assert.assertEquals("10^(", appendKey("", "10^("))
+        org.junit.Assert.assertEquals("23", appendKey("2", "3"))
+    }
 }

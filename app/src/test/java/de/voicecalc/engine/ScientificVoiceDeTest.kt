@@ -1,5 +1,6 @@
 package de.voicecalc.engine
 
+import org.junit.Assert.assertEquals
 import de.voicecalc.ui.model.AngleMode
 import de.voicecalc.ui.model.AppLanguage
 import de.voicecalc.ui.model.CalcMode
@@ -10,6 +11,22 @@ import kotlin.math.abs
 
 /** v1.3.2: deutsche Spracheingabe für Wurzeln, Bruchexponenten und SCI-Funktionen. */
 class ScientificVoiceDeTest {
+    @Test
+    fun `eigene Variable betrag hat Vorrang vor der Funktion`() {
+        val engine = CalculatorEngine()
+        engine.evaluate("setze betrag gleich 100", CalcMode.STD, isVoice = true)
+        assertEquals(119.0, engine.evaluate("betrag mal 1,19", CalcMode.STD, isVoice = true).numericValue!!, 1e-9)
+        assertEquals(5.0, engine.evaluate("betrag von -5", CalcMode.STD, isVoice = true).numericValue!!, 1e-9)
+    }
+
+    @Test
+    fun `kompakter Bruch hinter Umkehrfunktion`() {
+        val engine = CalculatorEngine()
+        assertEquals(30.0, engine.evaluate("arkussinus von 1/2", CalcMode.SCI, isVoice = true).numericValue!!, 1e-9)
+        assertEquals(60.0, engine.evaluate("arkuskosinus von 1/2", CalcMode.SCI, isVoice = true).numericValue!!, 1e-9)
+        assertEquals(0.5, engine.evaluate("betrag von -1/2", CalcMode.SCI, isVoice = true).numericValue!!, 1e-9)
+    }
+
 
     private fun voice(vararg cases: SciCase) =
         checkSciCases(cases.toList(), AppLanguage.DE, voice = true)

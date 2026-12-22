@@ -1,5 +1,7 @@
 package de.voicecalc.engine
 
+import de.voicecalc.ui.model.CalcMode
+import org.junit.Assert.assertEquals
 import de.voicecalc.ui.model.AngleMode
 import de.voicecalc.ui.model.AppLanguage
 import org.junit.Test
@@ -89,4 +91,12 @@ class ScientificVoiceEnTest {
         AppLanguage.EN,
         listOf("third root of 27", "5 factorial", "reciprocal of 4", "arcsin of 0.5", "17 modulo 5")
     )
+
+    @Test
+    fun `degrees c und f bleiben Temperaturen`() {
+        val engine = CalculatorEngine().apply { language = AppLanguage.EN }
+        assertEquals(212.0, engine.evaluate("100 degrees c to fahrenheit", CalcMode.UNIT, isVoice = true).numericValue!!, 1e-9)
+        assertEquals(20.0, engine.evaluate("68 degrees f to c", CalcMode.UNIT, isVoice = true).numericValue!!, 1e-9)
+        assertEquals(30.0, engine.evaluate("arcsine of 1/2", CalcMode.SCI, isVoice = true).numericValue!!, 1e-9)
+    }
 }

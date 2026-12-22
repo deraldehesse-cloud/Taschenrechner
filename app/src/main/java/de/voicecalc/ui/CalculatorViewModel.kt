@@ -177,7 +177,7 @@ class CalculatorViewModel(application: Application) : AndroidViewModel(applicati
             }
 
             working.copy(
-                expression = baseExpr + key,
+                expression = appendKey(baseExpr, key),
                 justEvaluated = false,
                 isFractionView = false,
                 isError = false,

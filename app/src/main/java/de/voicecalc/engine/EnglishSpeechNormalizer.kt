@@ -275,7 +275,7 @@ internal object EnglishSpeechNormalizer {
     )
 
     private val NUM_DEGREES_NON_TEMP = Regex(
-        """(?<![\p{L}\p{N}_.])(\d+(?:\.\d+)?)\s+degrees?(?![\p{L}\p{N}_])(?!\s+(?:celsius|fahrenheit|kelvin)(?![\p{L}\p{N}_]))"""
+        """(?<![\p{L}\p{N}_.])(\d+(?:\.\d+)?)\s+degrees?(?![\p{L}\p{N}_])(?!\s+(?:celsius|fahrenheit|kelvin|[cfk])(?![\p{L}\p{N}_]))"""
     )
     private val DEGREES_NON_TEMP = Regex(
         """(?<![\p{L}\p{N}_])degrees?(?![\p{L}\p{N}_])(?!\s+(?:celsius|fahrenheit|kelvin)(?![\p{L}\p{N}_]))"""
@@ -294,7 +294,7 @@ internal object EnglishSpeechNormalizer {
         """(?<![\p{L}\p{N}_])(divided\s+by|over)(\s+)(\d+/\d+)(?![/\d])"""
     )
     private val COMPACT_FRAC_AFTER_NROOT_RECIP = Regex(
-        """(?<![\p{L}\p{N}_])(nroot|recip)(\s+)((?:[-−–]|(?<![\p{L}\p{N}_])minus(?![\p{L}\p{N}_]))\s*)?(\d+/\d+)(?![/\d]|[.,]\d)"""
+        """(?<![\p{L}\p{N}_])(nroot|recip|asin|acos|atan|exp|abs)(\s+)((?:[-−–]|(?<![\p{L}\p{N}_])minus(?![\p{L}\p{N}_]))\s*)?(\d+/\d+)(?![/\d]|[.,]\d)"""
     )
 
     private val OPERATOR_PHRASES = listOf(
