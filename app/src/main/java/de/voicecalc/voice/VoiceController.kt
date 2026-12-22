@@ -28,7 +28,6 @@ class VoiceController(
     private var isHandsFreeActive = false
     private var pausedByLifecycle = false
     private var sessionActive = false
-    private var pendingStopAfterReady = false
     private var suppressCallbacks = false
     private var isListening = false
     private var isDestroyed = false
@@ -65,10 +64,6 @@ class VoiceController(
                     consecutiveErrors = 0
                     isListening = true
                     onListeningChanged(true)
-                    if (pendingStopAfterReady) {
-                        pendingStopAfterReady = false
-                        recognizer?.stopListening()
-                    }
                 }
 
                 override fun onBeginningOfSpeech() {}
@@ -96,7 +91,6 @@ class VoiceController(
                 override fun onResults(results: Bundle?) {
                     if (isDestroyed || !sessionActive || suppressCallbacks) return
                     sessionActive = false
-                    pendingStopAfterReady = false
                     consecutiveErrors = 0
                     isListening = false
                     onListeningChanged(false)
@@ -118,7 +112,6 @@ class VoiceController(
                 override fun onError(error: Int) {
                     if (isDestroyed || !sessionActive || suppressCallbacks) return
                     sessionActive = false
-                    pendingStopAfterReady = false
                     isListening = false
                     onListeningChanged(false)
 
@@ -227,11 +220,9 @@ class VoiceController(
     }
 
     private fun stopCurrentSession() {
-        if (!sessionActive) return
-        if (!isListening) {
-            pendingStopAfterReady = true
-            return
-        }
+        // Losgelassen, bevor das Mikrofon bereit war: wie ein Tipp weiterlaufen lassen,
+        // sonst würde die Aufnahme sofort leer enden. Der Recognizer beendet sie selbst.
+        if (!sessionActive || !isListening) return
         mainHandler.post {
             if (!isDestroyed && sessionActive && isListening) {
                 recognizer?.stopListening()
@@ -241,7 +232,6 @@ class VoiceController(
 
     private fun cancelSessionInternal() {
         sessionActive = false
-        pendingStopAfterReady = false
         isListening = false
         onListeningChanged(false)
         mainHandler.post {
@@ -299,13 +289,11 @@ class VoiceController(
     private fun startInternal() {
         if (isDestroyed) return
         sessionActive = true
-        pendingStopAfterReady = false
         mainHandler.post {
             if (isDestroyed || !sessionActive) return@post
             if (recognizer == null) initRecognizer()
             if (recognizer == null) {
                 sessionActive = false
-                pendingStopAfterReady = false
                 return@post
             }
 
@@ -325,7 +313,6 @@ class VoiceController(
                 recognizer?.startListening(intent)
             } catch (_: Exception) {
                 sessionActive = false
-                pendingStopAfterReady = false
                 isListening = false
                 onListeningChanged(false)
                 onError(strings.speechStartFailed)
@@ -342,7 +329,6 @@ class VoiceController(
     fun destroy() {
         isDestroyed = true
         sessionActive = false
-        pendingStopAfterReady = false
         isListening = false
         isHandsFreeActive = false
         pausedByLifecycle = false

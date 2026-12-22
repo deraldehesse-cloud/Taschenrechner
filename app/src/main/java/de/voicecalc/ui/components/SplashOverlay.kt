@@ -59,8 +59,8 @@ fun SplashOverlay(onFinished: () -> Unit) {
             },
         contentAlignment = Alignment.Center
     ) {
-        // Volle Breite (Bild hat eigenen Rand), im Querformat durch die Höhe begrenzt
-        val logoWidth = minOf(maxWidth, maxHeight * 0.92f * LOGO_ASPECT_RATIO)
+        // 96 % Breite + Eigenrand des Bildes = Motiv mit rund 10 % Abstand je Seite; im Querformat zählt die Höhe
+        val logoWidth = minOf(maxWidth * 0.96f, maxHeight * 0.92f * LOGO_ASPECT_RATIO)
         Image(
             painter = painterResource(id = R.drawable.attic_guy_productions_dark),
             contentDescription = "Attic Guy Production",
