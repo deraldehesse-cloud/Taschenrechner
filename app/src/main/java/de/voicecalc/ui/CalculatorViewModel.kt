@@ -339,11 +339,25 @@ class CalculatorViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     fun onVoiceFinal(candidates: List<String>) {
-        // Sprachbefehle nur am ersten Kandidaten prüfen
+        // STOP/CLEAR/CLEAR_HISTORY nur am ersten Kandidaten mit Vorrang; SUM_HISTORY darf in beliebigem Kandidaten stehen
         val language = _uiState.value.language
         val strings = UiStrings.of(language)
-        val cmd = candidates.firstOrNull()?.trim().orEmpty()
-        when (parseVoiceCommand(cmd, language)) {
+        val firstTrimmed = candidates.firstOrNull()?.trim().orEmpty()
+        val firstCommand = parseVoiceCommand(firstTrimmed, language)
+        val (command, matchedCandidate) = if (firstCommand != null) {
+            firstCommand to firstTrimmed
+        } else {
+            val sumMatch = candidates
+                .map { it.trim() }
+                .firstOrNull { parseVoiceCommand(it, language) == VoiceCommand.SUM_HISTORY }
+            if (sumMatch != null) {
+                VoiceCommand.SUM_HISTORY to sumMatch
+            } else {
+                null to firstTrimmed
+            }
+        }
+
+        when (command) {
             VoiceCommand.STOP -> {
                 _uiState.update {
                     it.copy(
@@ -370,6 +384,12 @@ class CalculatorViewModel(application: Application) : AndroidViewModel(applicati
             }
 
             VoiceCommand.CLEAR_HISTORY -> onClearAll()
+
+            VoiceCommand.SUM_HISTORY -> {
+                val valuesOldestFirst = _uiState.value.history.asReversed().map { it.numericValue }
+                val res = engine.sumHistory(valuesOldestFirst)
+                applyResult(res, shownInput = matchedCandidate, isVoice = true)
+            }
 
             null -> {
                 val picked = engine.evaluateCandidates(candidates, _uiState.value.mode)
