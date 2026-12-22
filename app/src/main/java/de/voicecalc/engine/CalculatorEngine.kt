@@ -1,5 +1,6 @@
 package de.voicecalc.engine
 
+import de.voicecalc.ui.model.AngleMode
 import de.voicecalc.ui.model.AppLanguage
 import de.voicecalc.ui.model.CalcMode
 import java.math.BigDecimal
@@ -11,6 +12,11 @@ import kotlin.math.abs
 class CalculatorEngine {
 
     var language: AppLanguage = AppLanguage.DE
+
+    var angleMode: AngleMode = AngleMode.DEG
+
+    /** true, wenn [name] eine Funktion, Konstante oder ein Operator ist und keine Variable sein darf. */
+    fun isReservedName(name: String): Boolean = name.lowercase(Locale.ROOT).trim() in reservedKeywords
 
     private val variables = mutableMapOf<String, Double>("ans" to 0.0)
 
