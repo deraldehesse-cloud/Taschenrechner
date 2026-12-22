@@ -17,7 +17,7 @@ class UpdateViewModel(app: Application) : AndroidViewModel(app) {
         data class Available(val info: ReleaseInfo) : UpdateState
         data class Downloading(val info: ReleaseInfo, val progress: Float) : UpdateState
         data class NeedsPermission(val info: ReleaseInfo) : UpdateState
-        data class Error(val info: ReleaseInfo, val message: String) : UpdateState
+        data class Error(val info: ReleaseInfo) : UpdateState
     }
 
     private val _state = MutableStateFlow<UpdateState>(UpdateState.Idle)
@@ -67,7 +67,7 @@ class UpdateViewModel(app: Application) : AndroidViewModel(app) {
                 UpdateInstaller.startInstall(context, apk)
                 _state.value = UpdateState.Available(info)
             } catch (_: Exception) {
-                _state.value = UpdateState.Error(info, "Download fehlgeschlagen")
+                _state.value = UpdateState.Error(info)
             }
         }
     }

@@ -8,6 +8,8 @@ import android.os.Looper
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import de.voicecalc.ui.UiStrings
+import de.voicecalc.ui.model.AppLanguage
 
 class VoiceController(
     context: Context,
@@ -26,6 +28,10 @@ class VoiceController(
     private var isListening = false
     private var isDestroyed = false
     private var consecutiveErrors = 0
+    private var language: AppLanguage = AppLanguage.DE
+
+    private val strings: UiStrings
+        get() = UiStrings.of(language)
 
     private val restartRunnable = Runnable {
         if (!isDestroyed && isHandsFreeActive && !pausedByLifecycle && !isListening) {
@@ -43,7 +49,7 @@ class VoiceController(
         recognizer = null
 
         if (!SpeechRecognizer.isRecognitionAvailable(appContext)) {
-            onError("Kein Sprachdienst auf dem Gerät verfügbar")
+            onError(strings.noSpeechService)
             return
         }
 
@@ -105,21 +111,21 @@ class VoiceController(
                             if (isHandsFreeActive && !pausedByLifecycle) {
                                 scheduleHandsFreeRestart(delayMs = 600L)
                             } else if (!pausedByLifecycle) {
-                                onError("Nicht verstanden")
+                                onError(strings.notUnderstood)
                             }
                         }
 
                         SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> {
-                            stopHandsFreeWithError("Mikrofon-Berechtigung fehlt")
+                            stopHandsFreeWithError(strings.micPermissionMissing)
                         }
 
                         SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> {
                             recognizer?.cancel()
-                            handleRetryableError("Sprachdienst belegt")
+                            handleRetryableError(strings.speechServiceBusy)
                         }
 
                         else -> {
-                            handleRetryableError("Sprachfehler (Code $error)")
+                            handleRetryableError(strings.speechError(error))
                         }
                     }
                 }
@@ -136,7 +142,7 @@ class VoiceController(
         }
         consecutiveErrors++
         if (consecutiveErrors >= MAX_CONSECUTIVE_ERRORS) {
-            stopHandsFreeWithError("Hands-Free pausiert: $message")
+            stopHandsFreeWithError("${strings.handsFreePausedPrefix}$message")
         } else {
             val backoffMs = 1000L * consecutiveErrors
             scheduleHandsFreeRestart(delayMs = backoffMs)
@@ -150,6 +156,23 @@ class VoiceController(
         mainHandler.removeCallbacks(restartRunnable)
         onHandsFreeStopped()
         onError(message)
+    }
+
+    // --- Sprache ---
+    fun setLanguage(language: AppLanguage) {
+        if (isDestroyed) return
+        if (this.language == language) return
+        this.language = language
+
+        mainHandler.post {
+            if (isDestroyed) return@post
+            if (isListening) {
+                recognizer?.cancel()
+                isListening = false
+                onListeningChanged(false)
+                scheduleHandsFreeRestart(delayMs = 400L)
+            }
+        }
     }
 
     // --- Push-to-Talk ---
@@ -224,7 +247,8 @@ class VoiceController(
                     RecognizerIntent.EXTRA_LANGUAGE_MODEL,
                     RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
                 )
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "de-DE")
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, language.speechTag)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, language.speechTag)
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
                 putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false)
@@ -233,7 +257,7 @@ class VoiceController(
             try {
                 recognizer?.startListening(intent)
             } catch (_: Exception) {
-                onError("Spracherkennung konnte nicht gestartet werden")
+                onError(strings.speechStartFailed)
             }
         }
     }

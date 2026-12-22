@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import de.voicecalc.ui.model.AppLanguage
 import de.voicecalc.ui.model.HistoryEntry
 import kotlinx.coroutines.flow.first
 import org.json.JSONArray
@@ -18,6 +19,7 @@ class CalcStorage(context: Context) {
     private companion object {
         val KEY_HISTORY = stringPreferencesKey("history_json")
         val KEY_VARIABLES = stringPreferencesKey("variables_json")
+        val KEY_LANGUAGE = stringPreferencesKey("language")
     }
 
     suspend fun saveHistory(history: List<HistoryEntry>) {
@@ -87,5 +89,16 @@ class CalcStorage(context: Context) {
         } catch (_: Exception) {
             emptyMap()
         }
+    }
+
+    suspend fun saveLanguage(language: AppLanguage) {
+        appContext.dataStore.edit { prefs ->
+            prefs[KEY_LANGUAGE] = language.name
+        }
+    }
+
+    suspend fun loadLanguage(): AppLanguage {
+        val raw = appContext.dataStore.data.first()[KEY_LANGUAGE]
+        return AppLanguage.fromStored(raw)
     }
 }

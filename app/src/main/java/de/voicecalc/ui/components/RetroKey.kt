@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import de.voicecalc.ui.LocalUiStrings
 import de.voicecalc.ui.theme.RetroColors
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -106,6 +107,7 @@ fun PushToTalkKey(
     scale: Float = 1f
 ) {
     val haptic = LocalHapticFeedback.current
+    val strings = LocalUiStrings.current
     val currentOnStart by rememberUpdatedState(onPressStart)
     val currentOnEnd by rememberUpdatedState(onPressEnd)
 
@@ -136,12 +138,12 @@ fun PushToTalkKey(
         ) {
             Icon(
                 imageVector = if (isListening) Icons.Rounded.GraphicEq else Icons.Rounded.Mic,
-                contentDescription = if (isListening) "Sprachaufnahme aktiv" else "Halten zum Sprechen",
+                contentDescription = if (isListening) strings.recordingActive else strings.holdToSpeak,
                 tint = Color.White,
                 modifier = Modifier.size((18f * scale).dp)
             )
             Text(
-                text = if (isListening) "HÖRE ZU…" else "SPRECHEN",
+                text = if (isListening) strings.listening else strings.speak,
                 color = Color.White,
                 fontSize = (12f * fontScale).sp,
                 fontWeight = FontWeight.Bold,

@@ -25,6 +25,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.voicecalc.BuildConfig
+import de.voicecalc.ui.LocalUiStrings
 import de.voicecalc.update.UpdateViewModel.UpdateState
 import de.voicecalc.ui.theme.RetroColors
 
@@ -43,6 +44,7 @@ fun UpdateDialog(
     }
     val downloading = state is UpdateState.Downloading
     val progress = (state as? UpdateState.Downloading)?.progress ?: 0f
+    val strings = LocalUiStrings.current
 
     AlertDialog(
         onDismissRequest = { if (!downloading) onDismiss() },
@@ -51,7 +53,7 @@ fun UpdateDialog(
         textContentColor = Color.LightGray,
         title = {
             Text(
-                text = "UPDATE VERFÜGBAR",
+                text = strings.updateAvailable,
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.Bold,
                 fontSize = 16.sp
@@ -77,7 +79,7 @@ fun UpdateDialog(
                             trackColor = RetroColors.KeyDigit
                         )
                         Text(
-                            text = "Lade … ${(progress * 100).toInt()} %",
+                            text = strings.downloading((progress * 100).toInt()),
                             fontFamily = FontFamily.Monospace,
                             fontSize = 12.sp,
                             color = Color.Gray
@@ -85,7 +87,7 @@ fun UpdateDialog(
                     }
                     is UpdateState.NeedsPermission -> {
                         Text(
-                            text = "Bitte „Unbekannte Apps installieren“ erlauben und zurückkehren",
+                            text = strings.installUnknownAppsHint,
                             fontFamily = FontFamily.Monospace,
                             fontSize = 12.sp,
                             color = Color.Gray
@@ -93,7 +95,7 @@ fun UpdateDialog(
                     }
                     is UpdateState.Error -> {
                         Text(
-                            text = state.message,
+                            text = strings.downloadFailed,
                             fontFamily = FontFamily.Monospace,
                             fontSize = 12.sp,
                             color = RetroColors.KeyClear
@@ -108,7 +110,7 @@ fun UpdateDialog(
                 is UpdateState.Error -> {
                     TextButton(onClick = onUpdate) {
                         Text(
-                            "Erneut",
+                            strings.retry,
                             fontFamily = FontFamily.Monospace,
                             color = RetroColors.KeyEquals
                         )
@@ -120,7 +122,7 @@ fun UpdateDialog(
                         enabled = !downloading
                     ) {
                         Text(
-                            "Installieren",
+                            strings.install,
                             fontFamily = FontFamily.Monospace,
                             color = if (downloading) Color.Gray else RetroColors.KeyEquals
                         )
@@ -132,7 +134,7 @@ fun UpdateDialog(
             if (!downloading) {
                 TextButton(onClick = onDismiss) {
                     Text(
-                        "Später",
+                        strings.later,
                         fontFamily = FontFamily.Monospace,
                         color = Color.Gray
                     )
@@ -149,7 +151,7 @@ fun UpdateIndicator(onClick: () -> Unit) {
             .clip(RoundedCornerShape(6.dp))
             .background(RetroColors.KeyDigit)
             .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 5.dp),
+            .padding(horizontal = 6.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {

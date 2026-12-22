@@ -10,13 +10,17 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
@@ -26,6 +30,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import de.voicecalc.ui.CalculatorScreen
 import de.voicecalc.ui.CalculatorViewModel
+import de.voicecalc.ui.LocalUiStrings
+import de.voicecalc.ui.UiStrings
+import de.voicecalc.ui.components.SplashOverlay
 import de.voicecalc.ui.components.UpdateDialog
 import de.voicecalc.ui.components.UpdateIndicator
 import de.voicecalc.ui.theme.RetroCalcTheme
@@ -39,16 +46,28 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)
         )
+        val showSplash = savedInstanceState == null && !splashShown
+        splashShown = true
         setContent {
             RetroCalcTheme {
-                VoiceCalcApp()
+                var splashVisible by remember { mutableStateOf(showSplash) }
+                VoiceCalcApp(
+                    splashVisible = splashVisible,
+                    onSplashFinished = { splashVisible = false }
+                )
             }
         }
+    }
+
+    private companion object {
+        var splashShown = false
     }
 }
 
 @Composable
 private fun VoiceCalcApp(
+    splashVisible: Boolean,
+    onSplashFinished: () -> Unit,
     viewModel: CalculatorViewModel = viewModel()
 ) {
     val context = LocalContext.current
@@ -69,6 +88,11 @@ private fun VoiceCalcApp(
             onHandsFreeStopped = { viewModel.setHandsFree(false) },
             onError = viewModel::onVoiceError
         )
+    }
+
+    // Sprache synchron mit dem VoiceController halten (vor dem Hands-Free-Effekt)
+    LaunchedEffect(state.language) {
+        voiceController.setLanguage(state.language)
     }
 
     // Hands-Free-Status synchron mit dem VoiceController halten
@@ -110,7 +134,9 @@ private fun VoiceCalcApp(
             pendingAction?.invoke()
         } else {
             viewModel.setHandsFree(false)
-            viewModel.onVoiceError("Mikrofon-Berechtigung verweigert")
+            viewModel.onVoiceError(
+                UiStrings.of(viewModel.uiState.value.language).micPermissionDenied
+            )
         }
         pendingAction = null
     }
@@ -130,55 +156,66 @@ private fun VoiceCalcApp(
         }
     }
 
-    CalculatorScreen(
-        state = state,
-        onModeSelect = viewModel::selectMode,
-        onToggleHandsFree = {
-            if (state.isHandsFree) {
-                viewModel.setHandsFree(false)
-            } else {
-                requestAudioPermission {
-                    viewModel.setHandsFree(true)
+    CompositionLocalProvider(LocalUiStrings provides UiStrings.of(state.language)) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            CalculatorScreen(
+                state = state,
+                onModeSelect = viewModel::selectMode,
+                onToggleLanguage = viewModel::onToggleLanguage,
+                onToggleHandsFree = {
+                    if (state.isHandsFree) {
+                        viewModel.setHandsFree(false)
+                    } else {
+                        requestAudioPermission {
+                            viewModel.setHandsFree(true)
+                        }
+                    }
+                },
+                onKeyInput = viewModel::onKeyInput,
+                onToggleFraction = viewModel::onToggleFraction,
+                onConvertBaseShortcut = viewModel::onConvertBaseShortcut,
+                onConvertUnitShortcut = viewModel::onConvertUnitShortcut,
+                onStoreVariable = viewModel::onStoreVariable,
+                onClear = viewModel::onClear,
+                onClearAll = viewModel::onClearAll,
+                onBackspace = viewModel::onBackspace,
+                onEvaluate = viewModel::onEvaluate,
+                onUseAns = viewModel::onUseAns,
+                onHistoryClick = viewModel::onHistoryClick,
+                onPttStart = {
+                    if (hasAudioPermission()) {
+                        if (state.isHandsFree) viewModel.setHandsFree(false)
+                        voiceController.startPushToTalk()
+                    } else {
+                        // Kein hängendes startPushToTalk() nach Dialog-Release; stattdessen klarer Hinweis
+                        requestAudioPermission {
+                            viewModel.onVoicePartial(
+                                UiStrings.of(viewModel.uiState.value.language).micReadyHoldToSpeak
+                            )
+                        }
+                    }
+                },
+                onPttEnd = {
+                    voiceController.stopPushToTalk()
+                },
+                updateIndicator = if (updateState !is UpdateViewModel.UpdateState.Idle) {
+                    { UpdateIndicator(onClick = updateVm::showDialog) }
+                } else {
+                    null
                 }
-            }
-        },
-        onKeyInput = viewModel::onKeyInput,
-        onToggleFraction = viewModel::onToggleFraction,
-        onConvertBaseShortcut = viewModel::onConvertBaseShortcut,
-        onConvertUnitShortcut = viewModel::onConvertUnitShortcut,
-        onStoreVariable = viewModel::onStoreVariable,
-        onClear = viewModel::onClear,
-        onClearAll = viewModel::onClearAll,
-        onBackspace = viewModel::onBackspace,
-        onEvaluate = viewModel::onEvaluate,
-        onUseAns = viewModel::onUseAns,
-        onHistoryClick = viewModel::onHistoryClick,
-        onPttStart = {
-            if (hasAudioPermission()) {
-                if (state.isHandsFree) viewModel.setHandsFree(false)
-                voiceController.startPushToTalk()
-            } else {
-                // Kein hängendes startPushToTalk() nach Dialog-Release; stattdessen klarer Hinweis
-                requestAudioPermission {
-                    viewModel.onVoicePartial("Mikrofon bereit – Taste zum Sprechen halten")
-                }
-            }
-        },
-        onPttEnd = {
-            voiceController.stopPushToTalk()
-        },
-        updateIndicator = if (updateState !is UpdateViewModel.UpdateState.Idle) {
-            { UpdateIndicator(onClick = updateVm::showDialog) }
-        } else {
-            null
-        }
-    )
+            )
 
-    if (updateState !is UpdateViewModel.UpdateState.Idle && dialogVisible) {
-        UpdateDialog(
-            state = updateState,
-            onUpdate = updateVm::startUpdate,
-            onDismiss = updateVm::dismiss
-        )
+            if (splashVisible) {
+                SplashOverlay(onFinished = onSplashFinished)
+            }
+        }
+
+        if (!splashVisible && updateState !is UpdateViewModel.UpdateState.Idle && dialogVisible) {
+            UpdateDialog(
+                state = updateState,
+                onUpdate = updateVm::startUpdate,
+                onDismiss = updateVm::dismiss
+            )
+        }
     }
 }

@@ -2,6 +2,7 @@ package de.voicecalc.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -22,6 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -32,12 +34,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.voicecalc.ui.components.PushToTalkKey
 import de.voicecalc.ui.components.RetroKey
 import de.voicecalc.ui.components.RetroLcdDisplay
+import de.voicecalc.ui.model.AppLanguage
 import de.voicecalc.ui.model.CalcMode
 import de.voicecalc.ui.model.CalculatorUiState
 import de.voicecalc.ui.model.HistoryEntry
@@ -57,6 +63,7 @@ private fun modeRowHeightsDp(mode: CalcMode): List<Float> = when (mode) {
 fun CalculatorScreen(
     state: CalculatorUiState,
     onModeSelect: (CalcMode) -> Unit,
+    onToggleLanguage: () -> Unit,
     onToggleHandsFree: () -> Unit,
     onKeyInput: (String) -> Unit,
     onToggleFraction: () -> Unit,
@@ -73,6 +80,7 @@ fun CalculatorScreen(
     onPttEnd: () -> Unit,
     updateIndicator: (@Composable () -> Unit)? = null
 ) {
+    val strings = LocalUiStrings.current
     val safeInsets = WindowInsets.systemBars
         .union(WindowInsets.displayCutout)
         .union(WindowInsets.mandatorySystemGestures.only(WindowInsetsSides.Bottom))
@@ -85,13 +93,18 @@ fun CalculatorScreen(
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(NOMINAL_GAP_DP.dp)
     ) {
-        // 1. Modus-Leiste + Hands-Free-Schalter mit Status-LED
+        // 1. Modus-Leiste + Sprach-Chip + Hands-Free-Schalter mit Status-LED
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
                 CalcMode.entries.forEach { mode ->
                     val selected = state.mode == mode
                     Box(
@@ -99,19 +112,20 @@ fun CalculatorScreen(
                             .clip(RoundedCornerShape(6.dp))
                             .background(if (selected) RetroColors.KeyEquals else RetroColors.KeyDigit)
                             .clickable { onModeSelect(mode) }
-                            .padding(horizontal = 8.dp, vertical = 5.dp)
+                            .padding(horizontal = 6.dp, vertical = 5.dp)
                     ) {
                         Text(
                             text = mode.label,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
-                            color = if (selected) Color.Black else Color.LightGray
+                            color = if (selected) Color.Black else Color.LightGray,
+                            maxLines = 1
                         )
                     }
                 }
             }
 
-            // Hands-Free Kippschalter + LED (optional UPD-Indikator links)
+            // Rechte Gruppe: optional UPD-Indikator + Sprach-Chip + Hands-Free-Schalter
             Row(
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -120,12 +134,32 @@ fun CalculatorScreen(
                 if (indicator != null) {
                     indicator()
                 }
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(RetroColors.KeyDigit)
+                        .clickable(
+                            onClickLabel = strings.switchLanguage,
+                            role = Role.Button,
+                            onClick = onToggleLanguage
+                        )
+                        .semantics { contentDescription = strings.switchLanguage }
+                        .padding(horizontal = 6.dp, vertical = 5.dp)
+                ) {
+                    Text(
+                        text = state.language.label,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = RetroColors.KeyEquals,
+                        maxLines = 1
+                    )
+                }
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(6.dp))
                         .background(RetroColors.KeyDigit)
                         .clickable { onToggleHandsFree() }
-                        .padding(horizontal = 8.dp, vertical = 5.dp),
+                        .padding(horizontal = 6.dp, vertical = 5.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
@@ -145,7 +179,8 @@ fun CalculatorScreen(
                         text = "FREE",
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
-                        color = if (state.isHandsFree) Color.White else Color.Gray
+                        color = if (state.isHandsFree) Color.White else Color.Gray,
+                        maxLines = 1
                     )
                 }
             }
@@ -255,6 +290,7 @@ private fun KeypadBlock(
     onPttEnd: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val strings = LocalUiStrings.current
     val scale = if (nominalKeypadDp > 0f) (keypadHeightDp / nominalKeypadDp).coerceIn(0f, 1f) else 1f
     val fontScale = scale.coerceAtLeast(0.6f)
     val rowGap = (NOMINAL_GAP_DP * scale).dp
@@ -290,7 +326,7 @@ private fun KeypadBlock(
                 fontSize = (13f * fontScale).sp
             )
             RetroKey(
-                label = "Zurück",
+                label = strings.backLabel,
                 onClick = onBackspace,
                 modifier = Modifier
                     .weight(0.8f)
@@ -298,7 +334,7 @@ private fun KeypadBlock(
                 containerColor = RetroColors.KeyFunction,
                 icon = Icons.AutoMirrored.Rounded.Backspace,
                 iconSize = (20f * scale).dp,
-                contentDescription = "Letztes Zeichen löschen"
+                contentDescription = strings.deleteLastChar
             )
             RetroKey(
                 label = "AC",
@@ -327,11 +363,12 @@ private fun KeypadBlock(
         )
 
         // 5. Kompaktes Haupt-Tastenfeld (4x4)
+        val decimalKey = if (state.language == AppLanguage.DE) "," else "."
         val rows = listOf(
             listOf("7", "8", "9", "÷"),
             listOf("4", "5", "6", "×"),
             listOf("1", "2", "3", "-"),
-            listOf("0", ",", "=", "+")
+            listOf("0", decimalKey, "=", "+")
         )
 
         rows.forEach { row ->

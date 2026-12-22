@@ -7,6 +7,9 @@ import de.voicecalc.data.CalcStorage
 import de.voicecalc.engine.CalcResult
 import de.voicecalc.engine.CalculatorEngine
 import de.voicecalc.engine.FractionHelper
+import de.voicecalc.engine.VoiceCommand
+import de.voicecalc.engine.parseVoiceCommand
+import de.voicecalc.ui.model.AppLanguage
 import de.voicecalc.ui.model.CalcMode
 import de.voicecalc.ui.model.CalculatorUiState
 import de.voicecalc.ui.model.HistoryEntry
@@ -28,8 +31,27 @@ class CalculatorViewModel(application: Application) : AndroidViewModel(applicati
     private val _uiState = MutableStateFlow(CalculatorUiState())
     val uiState: StateFlow<CalculatorUiState> = _uiState.asStateFlow()
 
+    @Volatile
+    private var languageTouchedByUser = false
+
     init {
         viewModelScope.launch {
+            val savedLanguage = storage.loadLanguage()
+            if (!languageTouchedByUser) {
+                engine.language = savedLanguage
+                _uiState.update { state ->
+                    val secondary = if (state.mode == CalcMode.VAR) {
+                        formatVariablesSummary(state.variables, savedLanguage)
+                    } else {
+                        state.secondaryReadout
+                    }
+                    state.copy(
+                        language = savedLanguage,
+                        secondaryReadout = secondary
+                    )
+                }
+            }
+
             val savedHistory = storage.loadHistory()
             val savedVars = storage.loadVariables()
             engine.restoreVariables(savedVars)
@@ -39,20 +61,63 @@ class CalculatorViewModel(application: Application) : AndroidViewModel(applicati
 
             val latest = savedHistory.firstOrNull()
             _uiState.update { state ->
+                val updatedVars = engine.getVariables()
+                val secondary = if (state.mode == CalcMode.VAR) {
+                    formatVariablesSummary(updatedVars, state.language)
+                } else {
+                    state.secondaryReadout
+                }
                 state.copy(
                     history = savedHistory,
-                    variables = engine.getVariables(),
+                    variables = updatedVars,
                     result = latest?.result ?: "0",
-                    lastNumericResult = latest?.numericValue ?: savedVars["ans"]
+                    lastNumericResult = latest?.numericValue ?: savedVars["ans"],
+                    secondaryReadout = secondary
                 )
             }
         }
     }
 
+    fun onToggleLanguage() {
+        languageTouchedByUser = true
+        var nextLanguage = AppLanguage.DE
+        _uiState.update { state ->
+            val next = state.language.toggled()
+            nextLanguage = next
+            engine.language = next
+            val secondary = if (state.mode == CalcMode.VAR) {
+                formatVariablesSummary(state.variables, next)
+            } else {
+                ""
+            }
+            if (state.isError) {
+                state.copy(
+                    language = next,
+                    expression = "",
+                    result = "0",
+                    secondaryReadout = secondary,
+                    voiceTranscript = "",
+                    isError = false,
+                    isFractionView = false,
+                    justEvaluated = false,
+                    heardCandidates = emptyList()
+                )
+            } else {
+                state.copy(
+                    language = next,
+                    secondaryReadout = secondary,
+                    voiceTranscript = "",
+                    heardCandidates = emptyList()
+                )
+            }
+        }
+        viewModelScope.launch { storage.saveLanguage(nextLanguage) }
+    }
+
     fun selectMode(mode: CalcMode) {
         _uiState.update { state ->
             val secondary = if (mode == CalcMode.VAR) {
-                formatVariablesSummary(state.variables)
+                formatVariablesSummary(state.variables, state.language)
             } else {
                 state.secondaryReadout
             }
@@ -107,11 +172,12 @@ class CalculatorViewModel(application: Application) : AndroidViewModel(applicati
 
     fun onClearAll() {
         _uiState.update { state ->
+            val strings = UiStrings.of(state.language)
             state.copy(
                 expression = "",
                 result = "0",
                 secondaryReadout = "",
-                voiceTranscript = "Verlauf geleert",
+                voiceTranscript = strings.historyCleared,
                 isFractionView = false,
                 justEvaluated = false,
                 isError = false,
@@ -176,17 +242,18 @@ class CalculatorViewModel(application: Application) : AndroidViewModel(applicati
         val decimal = engine.formatNumber(numeric)
 
         _uiState.update { current ->
+            val strings = UiStrings.of(current.language)
             if (current.isFractionView) {
                 current.copy(
                     result = decimal,
                     isFractionView = false,
-                    secondaryReadout = "BRUCH: $fraction"
+                    secondaryReadout = "${strings.fractionPrefix} $fraction"
                 )
             } else {
                 current.copy(
                     result = fraction,
                     isFractionView = true,
-                    secondaryReadout = "DEZ: $decimal"
+                    secondaryReadout = "${strings.decimalPrefix} $decimal"
                 )
             }
         }
@@ -237,10 +304,11 @@ class CalculatorViewModel(application: Application) : AndroidViewModel(applicati
         val updatedVars = engine.getVariables()
 
         _uiState.update { current ->
+            val strings = UiStrings.of(current.language)
             current.copy(
                 expression = "$targetVar = $formatted",
                 result = formatted,
-                secondaryReadout = "Gespeichert: $targetVar = $formatted",
+                secondaryReadout = "${strings.storedPrefix} $targetVar = $formatted",
                 variables = updatedVars,
                 justEvaluated = true
             )
@@ -272,25 +340,27 @@ class CalculatorViewModel(application: Application) : AndroidViewModel(applicati
 
     fun onVoiceFinal(candidates: List<String>) {
         // Sprachbefehle nur am ersten Kandidaten prüfen
-        val cmd = candidates.firstOrNull()?.lowercase(Locale.GERMAN)?.trim().orEmpty()
-        when (cmd) {
-            "stopp", "stop", "pause", "aufhören" -> {
+        val language = _uiState.value.language
+        val strings = UiStrings.of(language)
+        val cmd = candidates.firstOrNull()?.trim().orEmpty()
+        when (parseVoiceCommand(cmd, language)) {
+            VoiceCommand.STOP -> {
                 _uiState.update {
                     it.copy(
                         isHandsFree = false,
-                        voiceTranscript = "Hands-Free beendet",
+                        voiceTranscript = strings.handsFreeStopped,
                         heardCandidates = emptyList()
                     )
                 }
             }
 
-            "löschen", "alles löschen", "reset", "ac" -> {
+            VoiceCommand.CLEAR -> {
                 _uiState.update {
                     it.copy(
                         expression = "",
                         result = "0",
                         secondaryReadout = "",
-                        voiceTranscript = "Gelöscht",
+                        voiceTranscript = strings.cleared,
                         isFractionView = false,
                         justEvaluated = false,
                         isError = false,
@@ -299,9 +369,9 @@ class CalculatorViewModel(application: Application) : AndroidViewModel(applicati
                 }
             }
 
-            "verlauf löschen", "historie löschen" -> onClearAll()
+            VoiceCommand.CLEAR_HISTORY -> onClearAll()
 
-            else -> {
+            null -> {
                 val picked = engine.evaluateCandidates(candidates, _uiState.value.mode)
                 val heard = if (picked.result.isError) {
                     candidates.map { it.trim() }.filter { it.isNotEmpty() }
@@ -381,9 +451,9 @@ class CalculatorViewModel(application: Application) : AndroidViewModel(applicati
         }
     }
 
-    private fun formatVariablesSummary(vars: Map<String, Double>): String {
+    private fun formatVariablesSummary(vars: Map<String, Double>, language: AppLanguage): String {
         val userVars = vars.filterKeys { it != "ans" }
-        if (userVars.isEmpty()) return "Tippe z. B. x = 15 oder STO"
+        if (userVars.isEmpty()) return UiStrings.of(language).varHint
         return userVars.entries.take(4).joinToString("  |  ") { (k, v) ->
             "$k=${engine.formatNumber(v)}"
         }

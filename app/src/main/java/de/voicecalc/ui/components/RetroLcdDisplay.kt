@@ -31,6 +31,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import de.voicecalc.ui.LocalUiStrings
 import de.voicecalc.ui.formatHeard
 import de.voicecalc.ui.model.CalculatorUiState
 import de.voicecalc.ui.model.HistoryEntry
@@ -44,6 +45,8 @@ fun RetroLcdDisplay(
     onClearHistory: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val strings = LocalUiStrings.current
+
     // Äußerer schwarzer LCD-Rahmen
     Box(
         modifier = modifier
@@ -104,7 +107,7 @@ fun RetroLcdDisplay(
                 if (state.history.isNotEmpty()) {
                     Icon(
                         imageVector = Icons.Rounded.DeleteSweep,
-                        contentDescription = "Verlauf löschen",
+                        contentDescription = strings.clearHistory,
                         tint = RetroColors.LcdInkMuted,
                         modifier = Modifier
                             .align(Alignment.TopEnd)
@@ -161,7 +164,7 @@ fun RetroLcdDisplay(
                 )
 
                 if (state.isError && state.heardCandidates.isNotEmpty()) {
-                    val heard = formatHeard(state.heardCandidates)
+                    val heard = formatHeard(state.heardCandidates, state.language)
                     if (heard.isNotEmpty()) {
                         SelectionContainer {
                             Text(
