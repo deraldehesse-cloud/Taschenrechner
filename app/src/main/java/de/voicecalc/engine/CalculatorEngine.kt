@@ -77,6 +77,75 @@ class CalculatorEngine {
     fun evaluate(rawInput: String, mode: CalcMode, isVoice: Boolean = false): CalcResult =
         EngineTexts.localize(evaluateInternal(rawInput, mode, isVoice), language)
 
+    /**
+     * Summiert numerische Verlaufswerte (älteste zuerst).
+     * Überspringt null/NaN/unendlich, vermeidet Gleitkommarauschen per BigDecimal-Addition.
+     */
+    fun sumHistory(valuesOldestFirst: List<Double?>): CalcResult {
+        if (valuesOldestFirst.isEmpty()) {
+            return EngineTexts.localize(
+                CalcResult(
+                    displayExpression = "",
+                    resultText = "Verlauf ist leer",
+                    isError = true
+                ),
+                language
+            )
+        }
+
+        val valid = valuesOldestFirst.mapNotNull { v ->
+            if (v != null && v.isFinite()) v else null
+        }
+        if (valid.isEmpty()) {
+            return EngineTexts.localize(
+                CalcResult(
+                    displayExpression = "",
+                    resultText = "Keine Zahlen im Verlauf",
+                    isError = true
+                ),
+                language
+            )
+        }
+
+        var sumBd = BigDecimal.ZERO
+        for (v in valid) {
+            sumBd = sumBd.add(BigDecimal(v.toString()))
+        }
+        val rawSum = sumBd.toDouble()
+        if (!rawSum.isFinite()) {
+            return EngineTexts.localize(
+                CalcResult(
+                    displayExpression = "",
+                    resultText = "Ergebnis zu groß",
+                    isError = true
+                ),
+                language
+            )
+        }
+
+        val sum = if (rawSum == 0.0) 0.0 else rawSum
+        val exprBuilder = StringBuilder()
+        valid.forEachIndexed { index, v ->
+            if (index == 0) {
+                exprBuilder.append(formatNumber(v))
+            } else if (v < 0.0) {
+                exprBuilder.append(" - ").append(formatNumber(abs(v)))
+            } else {
+                exprBuilder.append(" + ").append(formatNumber(v))
+            }
+        }
+
+        updateAns(sum)
+        return EngineTexts.localize(
+            CalcResult(
+                displayExpression = exprBuilder.toString(),
+                resultText = formatNumber(sum),
+                numericValue = sum
+            ),
+            language
+        )
+    }
+
     private fun evaluateInternal(rawInput: String, mode: CalcMode, isVoice: Boolean): CalcResult {
         val trimmed = rawInput.trim()
         if (trimmed.isBlank()) {

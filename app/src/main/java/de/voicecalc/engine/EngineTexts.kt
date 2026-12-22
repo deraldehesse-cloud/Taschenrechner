@@ -11,7 +11,9 @@ internal object EngineTexts {
         "Nicht verstanden" to "Not understood",
         "Wurzel aus negativer Zahl" to "Root of negative number",
         "Logarithmus undefiniert" to "Logarithm undefined",
-        "Ergebnis zu groß" to "Result too large"
+        "Ergebnis zu groß" to "Result too large",
+        "Verlauf ist leer" to "History is empty",
+        "Keine Zahlen im Verlauf" to "No numbers in history"
     )
 
     private const val UNKNOWN_VAR_DE = "Unbekannte Variable"

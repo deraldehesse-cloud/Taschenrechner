@@ -7,6 +7,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.PI
 
 /**
  * Datengetriebener englischer Sprach-/Parser-Korpus sowie Tests für
@@ -121,7 +122,33 @@ class EnglishVoiceParserTest {
         Case("12 bitwise or 3", CalcMode.STD, 15.0),
         Case("5 bitwise xor 3", CalcMode.STD, 6.0),
         Case("5 and 3", CalcMode.PROG, 1.0),
-        Case("5 or 2", CalcMode.PROG, 7.0)
+        Case("5 or 2", CalcMode.PROG, 7.0),
+
+        // Erweiterte Alltagssprache (point oh, Ordinal-Potenzen, take away, double/twice, pie, Korpus-Absicherung)
+        Case("7 squared equals", CalcMode.STD, 49.0),
+        Case("7 squared is", CalcMode.STD, 49.0),
+        Case("1,000 plus 1.5", CalcMode.STD, 1001.5),
+        Case("point five plus 1", CalcMode.STD, 1.5),
+        Case("three point oh five", CalcMode.STD, 3.05),
+        Case("point oh five times 100", CalcMode.STD, 5.0),
+        Case("three halves", CalcMode.STD, 1.5),
+        Case("three over four", CalcMode.STD, 0.75),
+        Case("2 to the 8th", CalcMode.STD, 256.0),
+        Case("2 to the 3rd", CalcMode.STD, 8.0),
+        Case("5 to the 2nd", CalcMode.STD, 25.0),
+        Case("2 to the eighth", CalcMode.STD, 256.0),
+        Case("2 to the 10th power", CalcMode.STD, 1024.0),
+        Case("2 raised to the 8th", CalcMode.STD, 256.0),
+        Case("10 take away 3", CalcMode.STD, 7.0),
+        Case("subtract 3 from 10", CalcMode.STD, 7.0),
+        Case("a hundred plus 1", CalcMode.STD, 101.0),
+        Case("a thousand minus 1", CalcMode.STD, 999.0),
+        Case("half of 50", CalcMode.STD, 25.0),
+        Case("double 25", CalcMode.STD, 50.0),
+        Case("twice 25", CalcMode.STD, 50.0),
+        Case("10 plus double 5", CalcMode.STD, 20.0),
+        Case("double that", CalcMode.STD, 12.0, setup = ans(6.0)),
+        Case("2 times pie", CalcMode.STD, 2.0 * PI)
     )
 
     @Test

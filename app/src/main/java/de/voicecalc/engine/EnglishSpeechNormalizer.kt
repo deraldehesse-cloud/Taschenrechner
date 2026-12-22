@@ -81,12 +81,32 @@ internal object EnglishSpeechNormalizer {
     )
 
     private val POINT_WITH_INT = Regex(
-        """(?<![\p{L}\p{N}_.])(\d+)\s+point((?:\s+\d+)+)(?![\p{L}\p{N}_])"""
+        """(?<![\p{L}\p{N}_.])(\d+)\s+point((?:\s+(?:\d+|oh|o))+)(?![\p{L}\p{N}_])"""
     )
     private val POINT_LEADING = Regex(
-        """(?<![\p{L}\p{N}_.])point((?:\s+\d+)+)(?![\p{L}\p{N}_])"""
+        """(?<![\p{L}\p{N}_.])point((?:\s+(?:\d+|oh|o))+)(?![\p{L}\p{N}_])"""
     )
+    private val POINT_OH = Regex("""(?<![\p{L}\p{N}_])(?:oh|o)(?![\p{L}\p{N}_])""")
     private val NEGATIVE_PREFIX = Regex("""(?<![\p{L}\p{N}_])negative\s+(?=[\d(a-z])""")
+
+    private val ORDINAL_WORDS = mapOf(
+        "first" to 1,
+        "second" to 2,
+        "third" to 3,
+        "fourth" to 4,
+        "fifth" to 5,
+        "sixth" to 6,
+        "seventh" to 7,
+        "eighth" to 8,
+        "ninth" to 9,
+        "tenth" to 10
+    )
+    private val ORDINAL_POWER_DIGITS = Regex(
+        """(?<![\p{L}\p{N}_])(?:raised\s+)?to\s+the\s+(\d{1,3})(?:st|nd|rd|th)(?:\s+power)?(?![\p{L}\p{N}_])"""
+    )
+    private val ORDINAL_POWER_WORDS = Regex(
+        """(?<![\p{L}\p{N}_])(?:raised\s+)?to\s+the\s+(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth)(?:\s+power)?(?![\p{L}\p{N}_])"""
+    )
 
     private val POWER_PHRASES = listOf(
         wordRegex("raised to the power of") to " ^ ",
@@ -131,6 +151,7 @@ internal object EnglishSpeechNormalizer {
         """(\((?:\d+\+)?\d+(?:\.\d+)?/\d+\))\s+of(?![\p{L}\p{N}_])"""
     )
 
+    private val TAKE_AWAY_RE = wordRegex("take away")
     private val SUBTRACT_TAKE_START = Regex("""^(?:subtract|take)\s+""")
     private val SUBTRACT_TAKE_REGEX = Regex("""^(?:subtract|take)\s+(.+?)\s+from\s+(.+)$""")
     private val ADD_TO_REGEX = Regex("""^add\s+(.+?)\s+to\s+(.+)$""")
@@ -202,6 +223,9 @@ internal object EnglishSpeechNormalizer {
         wordRegex("over") to " / ",
         wordRegex("plus") to " + ",
         wordRegex("minus") to " - ",
+        wordRegex("double") to "2 * ",
+        wordRegex("twice") to "2 * ",
+        wordRegex("pie") to "pi",
         wordRegex("open parentheses") to "(",
         wordRegex("open parenthesis") to "(",
         wordRegex("open brackets") to "(",
@@ -272,15 +296,22 @@ internal object EnglishSpeechNormalizer {
             text = "${m.groupValues[1]} = ${m.groupValues[2]}"
         }
 
-        // 4. Zahlwörter, Dezimalpunkt ("point"), "negative"
+        // 3b. Ordinal-Potenzen vor Zahlwort-/Bruchlogik ("eighth" = 1/8) und vor dem Entfernen von "the"
+        text = ORDINAL_POWER_DIGITS.replace(text, " ^ $1 ")
+        text = ORDINAL_POWER_WORDS.replace(text) { m ->
+            val n = ORDINAL_WORDS[m.groupValues[1]] ?: return@replace m.value
+            " ^ $n "
+        }
+
+        // 4. Zahlwörter, Dezimalpunkt ("point" inkl. "oh"/"o" = 0), "negative"
         text = HYPHEN_FRACTION.replace(text, "$1 $2")
         text = convertNumberWords(text)
         text = POINT_WITH_INT.replace(text) { m ->
-            val fracDigits = MULTI_SPACE.replace(m.groupValues[2], "")
+            val fracDigits = MULTI_SPACE.replace(POINT_OH.replace(m.groupValues[2], "0"), "")
             "${m.groupValues[1]}.$fracDigits"
         }
         text = POINT_LEADING.replace(text) { m ->
-            val fracDigits = MULTI_SPACE.replace(m.groupValues[1], "")
+            val fracDigits = MULTI_SPACE.replace(POINT_OH.replace(m.groupValues[1], "0"), "")
             "0.$fracDigits"
         }
         text = NEGATIVE_PREFIX.replace(text, "-")
@@ -325,7 +356,8 @@ internal object EnglishSpeechNormalizer {
         }
         text = FRAC_OF.replace(text, "$1 * ")
 
-        // 7. Satz-Operationen ("subtract/take X from Y", "add X to Y", "multiply X by Y", "divide X by Y")
+        // 7. "take away" & Satz-Operationen ("subtract/take X from Y", "add X to Y", "multiply X by Y", "divide X by Y")
+        text = TAKE_AWAY_RE.replace(text, " - ")
         text = MULTI_SPACE.replace(text, " ").trim()
         text = applySentenceOperations(text)
 
