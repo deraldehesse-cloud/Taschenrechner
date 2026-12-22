@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import de.voicecalc.ui.model.AngleMode
 import de.voicecalc.ui.model.AppLanguage
 import de.voicecalc.ui.model.HistoryEntry
 import kotlinx.coroutines.flow.first
@@ -20,6 +21,7 @@ class CalcStorage(context: Context) {
         val KEY_HISTORY = stringPreferencesKey("history_json")
         val KEY_VARIABLES = stringPreferencesKey("variables_json")
         val KEY_LANGUAGE = stringPreferencesKey("language")
+        val KEY_ANGLE_MODE = stringPreferencesKey("angle_mode")
     }
 
     suspend fun saveHistory(history: List<HistoryEntry>) {
@@ -100,5 +102,16 @@ class CalcStorage(context: Context) {
     suspend fun loadLanguage(): AppLanguage {
         val raw = appContext.dataStore.data.first()[KEY_LANGUAGE]
         return AppLanguage.fromStored(raw)
+    }
+
+    suspend fun saveAngleMode(angleMode: AngleMode) {
+        appContext.dataStore.edit { prefs ->
+            prefs[KEY_ANGLE_MODE] = angleMode.name
+        }
+    }
+
+    suspend fun loadAngleMode(): AngleMode {
+        val raw = appContext.dataStore.data.first()[KEY_ANGLE_MODE]
+        return AngleMode.fromStored(raw)
     }
 }
