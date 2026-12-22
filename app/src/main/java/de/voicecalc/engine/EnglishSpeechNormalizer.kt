@@ -293,9 +293,6 @@ internal object EnglishSpeechNormalizer {
     private val COMPACT_FRAC_AFTER_DIV = Regex(
         """(?<![\p{L}\p{N}_])(divided\s+by|over)(\s+)(\d+/\d+)(?![/\d])"""
     )
-    private val COMPACT_FRAC_AFTER_NROOT_RECIP = Regex(
-        """(?<![\p{L}\p{N}_])(nroot|recip|asin|acos|atan|exp|abs)(\s+)((?:[-−–]|(?<![\p{L}\p{N}_])minus(?![\p{L}\p{N}_]))\s*)?(\d+/\d+)(?![/\d]|[.,]\d)"""
-    )
 
     private val OPERATOR_PHRASES = listOf(
         wordRegex("multiplied by") to " * ",
@@ -474,13 +471,8 @@ internal object EnglishSpeechNormalizer {
             text = re.replace(text, replacement)
         }
 
-        // 11. Operatoren & Klammern (kompakte Brüche nach "divided by"/"over" und nroot/recip klammern)
+        // 11. Operatoren & Klammern (kompakte Brüche nach "divided by"/"over"; hinter Funktionen klammert die Engine)
         text = COMPACT_FRAC_AFTER_DIV.replace(text, "$1$2($3)")
-        text = COMPACT_FRAC_AFTER_NROOT_RECIP.replace(text) { m ->
-            val op = m.groupValues[1]
-            val sign = if (m.groupValues[3].isNotEmpty()) "-" else ""
-            "$op ($sign${m.groupValues[4]})"
-        }
         for ((re, replacement) in OPERATOR_PHRASES) {
             text = re.replace(text, replacement)
         }

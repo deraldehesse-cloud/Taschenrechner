@@ -538,7 +538,7 @@ class CalculatorEngine {
         text = DIV_COLON.replace(text, "$1 / ")
 
         // Sprache: "°" (nicht vor C/F/K) und deutsches "grad" nach Winkelmodus auflösen;
-        // kompakten Bruch hinter nroot/recip klammern
+        // kompakten Bruch hinter Funktionen klammern
         if (isVoice) {
             text = if (angleMode == AngleMode.RAD) {
                 VOICE_NUM_DEGREE_SIGN.replace(text, "($1*pi/180)")
@@ -552,7 +552,7 @@ class CalculatorEngine {
                     VOICE_GRAD_WORD.replace(text, "")
                 }
             }
-            text = COMPACT_FRAC_AFTER_NROOT_RECIP.replace(text) { m ->
+            text = COMPACT_FRAC_AFTER_FUNCTION.replace(text) { m ->
                 val op = m.groupValues[1]
                 val sign = if (m.groupValues[3].isNotEmpty()) "-" else ""
                 "$op ($sign${m.groupValues[4]})"
@@ -779,14 +779,14 @@ class CalculatorEngine {
         private val NROOT_WORD = wordRegex("nroot")
         private val TRIG_FUNCTION_WORD = Regex("""(?<![\p{L}\p{N}_])(?:a?(?:sin|cos|tan))(?![\p{L}\p{N}_])""")
         private val VOICE_DIGIT_RADICAL = Regex("""(?<![\d.,)\p{L}])(\d+)\s*√\s*""")
-        private val VOICE_NUM_DEGREE_SIGN = Regex("""(?<![\p{L}\p{N}_.])(\d+(?:\.\d+)?)\s*°(?!\s*[cfk](?![\p{L}\p{N}_]))""")
+        private val VOICE_NUM_DEGREE_SIGN = Regex("""(?<![\p{L}\p{N}_.])(\d+(?:\.\d+)?(?:/\d+)?)\s*°(?!\s*[cfk](?![\p{L}\p{N}_]))""")
         private val VOICE_DEGREE_SIGN = Regex("""°(?!\s*[cfk](?![\p{L}\p{N}_]))""")
         private val VOICE_NUM_GRAD = Regex(
-            """(?<![\p{L}\p{N}_.])(\d+(?:\.\d+)?)\s*grad(?![\p{L}\p{N}_])(?!\s*(?:celsius|fahrenheit|kelvin)(?![\p{L}\p{N}_]))"""
+            """(?<![\p{L}\p{N}_.])(\d+(?:\.\d+)?(?:/\d+)?)\s*grad(?![\p{L}\p{N}_])(?!\s*(?:celsius|fahrenheit|kelvin)(?![\p{L}\p{N}_]))"""
         )
         private val VOICE_GRAD_WORD = wordRegex("grad")
-        private val COMPACT_FRAC_AFTER_NROOT_RECIP = Regex(
-            """(?<![\p{L}\p{N}_])(nroot|recip|asin|acos|atan|exp|abs)(\s+)((?:-\s*)?)(\d+/\d+)(?![/\d]|[.,]\d)"""
+        private val COMPACT_FRAC_AFTER_FUNCTION = Regex(
+            """(?<![\p{L}\p{N}_])(sqrt|nroot|recip|asin|acos|atan|sin|cos|tan|log|ln|exp|abs)(\s+)((?:-\s*)?)(\d+/\d+)(?![/\d]|[.,]\d)"""
         )
         private val DECIMAL_DOT_SPACES = Regex("""(\d)\s*\.\s*(\d)""")
         private val MULTI_SPACE = Regex("""\s+""")
