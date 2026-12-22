@@ -89,6 +89,26 @@ internal object EnglishSpeechNormalizer {
     private val POINT_OH = Regex("""(?<![\p{L}\p{N}_])(?:oh|o)(?![\p{L}\p{N}_])""")
     private val NEGATIVE_PREFIX = Regex("""(?<![\p{L}\p{N}_])negative\s+(?=[\d(a-z])""")
 
+    private val ROOT_ORDINAL_WORDS = mapOf(
+        "cube" to 3,
+        "cubic" to 3,
+        "second" to 2,
+        "third" to 3,
+        "fourth" to 4,
+        "fifth" to 5,
+        "sixth" to 6,
+        "seventh" to 7,
+        "eighth" to 8,
+        "ninth" to 9,
+        "tenth" to 10
+    )
+    private val NTH_ROOT_WORDS = Regex(
+        """(?<![\p{L}\p{N}_])(cube|cubic|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth)\s+root(?:\s+of)?(?![\p{L}\p{N}_])"""
+    )
+    private val NTH_ROOT_DIGITS = Regex(
+        """(?<![\p{L}\p{N}_])(\d{1,3})(?:st|nd|rd|th)\s+root(?:\s+of)?(?![\p{L}\p{N}_])"""
+    )
+
     private val ORDINAL_WORDS = mapOf(
         "first" to 1,
         "second" to 2,
@@ -106,6 +126,12 @@ internal object EnglishSpeechNormalizer {
     )
     private val ORDINAL_POWER_WORDS = Regex(
         """(?<![\p{L}\p{N}_])(?:raised\s+)?to\s+the\s+(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth)(?:\s+power)?(?![\p{L}\p{N}_])"""
+    )
+    private val TO_THE_POWER_SHORT = Regex(
+        """(?<![\p{L}\p{N}_])(?:raised\s+)?to\s+the\s+(?=(?:\d|[-−–]|\(|(?:minus|[xyz])(?![\p{L}\p{N}_])))"""
+    )
+    private val FRAC_EXPONENT = Regex(
+        """\^\s*((?:[-−–]|(?<![\p{L}\p{N}_])minus(?![\p{L}\p{N}_]))\s*)?(\d+/\d+)(?![/\d]|[.,]\d)"""
     )
 
     private val POWER_PHRASES = listOf(
@@ -188,6 +214,55 @@ internal object EnglishSpeechNormalizer {
         wordRegex("logarithm") to "log ",
         wordRegex("log of") to "log ",
         wordRegex("ln of") to "ln ",
+        // Inverse Trigonometrie vor sine/cosine/tangent
+        wordRegex("inverse sine of") to "asin ",
+        wordRegex("inverse sine") to "asin ",
+        wordRegex("inverse sin of") to "asin ",
+        wordRegex("inverse sin") to "asin ",
+        wordRegex("arc sine of") to "asin ",
+        wordRegex("arc sine") to "asin ",
+        wordRegex("arc sin of") to "asin ",
+        wordRegex("arc sin") to "asin ",
+        wordRegex("arcsine of") to "asin ",
+        wordRegex("arcsine") to "asin ",
+        wordRegex("arcsin of") to "asin ",
+        wordRegex("arcsin") to "asin ",
+        wordRegex("asin of") to "asin ",
+        wordRegex("inverse cosine of") to "acos ",
+        wordRegex("inverse cosine") to "acos ",
+        wordRegex("inverse cos of") to "acos ",
+        wordRegex("inverse cos") to "acos ",
+        wordRegex("arc cosine of") to "acos ",
+        wordRegex("arc cosine") to "acos ",
+        wordRegex("arc cos of") to "acos ",
+        wordRegex("arc cos") to "acos ",
+        wordRegex("arccosine of") to "acos ",
+        wordRegex("arccosine") to "acos ",
+        wordRegex("arccos of") to "acos ",
+        wordRegex("arccos") to "acos ",
+        wordRegex("acos of") to "acos ",
+        wordRegex("inverse tangent of") to "atan ",
+        wordRegex("inverse tangent") to "atan ",
+        wordRegex("inverse tan of") to "atan ",
+        wordRegex("inverse tan") to "atan ",
+        wordRegex("arc tangent of") to "atan ",
+        wordRegex("arc tangent") to "atan ",
+        wordRegex("arc tan of") to "atan ",
+        wordRegex("arc tan") to "atan ",
+        wordRegex("arctangent of") to "atan ",
+        wordRegex("arctangent") to "atan ",
+        wordRegex("arctan of") to "atan ",
+        wordRegex("arctan") to "atan ",
+        wordRegex("atan of") to "atan ",
+        // Fakultät, Betrag, Kehrwert, Exponentialfunktion
+        wordRegex("factorial of") to "fact ",
+        wordRegex("factorial") to "!",
+        wordRegex("absolute value of") to "abs ",
+        wordRegex("absolute value") to "abs ",
+        wordRegex("reciprocal of") to "recip ",
+        wordRegex("reciprocal") to "recip ",
+        wordRegex("exponential of") to "exp ",
+        wordRegex("exp of") to "exp ",
         wordRegex("sine of") to "sin ",
         wordRegex("sine") to "sin ",
         wordRegex("sin of") to "sin ",
@@ -199,6 +274,9 @@ internal object EnglishSpeechNormalizer {
         wordRegex("tan of") to "tan "
     )
 
+    private val NUM_DEGREES_NON_TEMP = Regex(
+        """(?<![\p{L}\p{N}_.])(\d+(?:\.\d+)?)\s+degrees?(?![\p{L}\p{N}_])(?!\s+(?:celsius|fahrenheit|kelvin)(?![\p{L}\p{N}_]))"""
+    )
     private val DEGREES_NON_TEMP = Regex(
         """(?<![\p{L}\p{N}_])degrees?(?![\p{L}\p{N}_])(?!\s+(?:celsius|fahrenheit|kelvin)(?![\p{L}\p{N}_]))"""
     )
@@ -215,12 +293,18 @@ internal object EnglishSpeechNormalizer {
     private val COMPACT_FRAC_AFTER_DIV = Regex(
         """(?<![\p{L}\p{N}_])(divided\s+by|over)(\s+)(\d+/\d+)(?![/\d])"""
     )
+    private val COMPACT_FRAC_AFTER_NROOT_RECIP = Regex(
+        """(?<![\p{L}\p{N}_])(nroot|recip)(\s+)((?:[-−–]|(?<![\p{L}\p{N}_])minus(?![\p{L}\p{N}_]))\s*)?(\d+/\d+)(?![/\d]|[.,]\d)"""
+    )
 
     private val OPERATOR_PHRASES = listOf(
         wordRegex("multiplied by") to " * ",
         wordRegex("times") to " * ",
         wordRegex("divided by") to " / ",
         wordRegex("over") to " / ",
+        wordRegex("modulus") to " mod ",
+        wordRegex("modulo") to " mod ",
+        wordRegex("mod") to " mod ",
         wordRegex("plus") to " + ",
         wordRegex("minus") to " - ",
         wordRegex("double") to "2 * ",
@@ -296,7 +380,12 @@ internal object EnglishSpeechNormalizer {
             text = "${m.groupValues[1]} = ${m.groupValues[2]}"
         }
 
-        // 3b. Ordinal-Potenzen vor Zahlwort-/Bruchlogik ("eighth" = 1/8) und vor dem Entfernen von "the"
+        // 3b. n-te Wurzeln und Ordinal-Potenzen vor Zahlwort-/Bruchlogik ("third" = 1/3, "eighth" = 1/8)
+        text = NTH_ROOT_WORDS.replace(text) { m ->
+            val n = ROOT_ORDINAL_WORDS[m.groupValues[1]] ?: return@replace m.value
+            " $n nroot "
+        }
+        text = NTH_ROOT_DIGITS.replace(text, " $1 nroot ")
         text = ORDINAL_POWER_DIGITS.replace(text, " ^ $1 ")
         text = ORDINAL_POWER_WORDS.replace(text) { m ->
             val n = ORDINAL_WORDS[m.groupValues[1]] ?: return@replace m.value
@@ -316,11 +405,18 @@ internal object EnglishSpeechNormalizer {
         }
         text = NEGATIVE_PREFIX.replace(text, "-")
 
-        // 5. Potenzen (danach "the result"/"the answer" -> "ans" und Artikel "the" weg)
+        // 5. Potenzen (inkl. "to the <Zahl>" vor Entfernen von "the", dann Bruch-Exponent klammern)
         for ((re, replacement) in POWER_PHRASES) {
             text = re.replace(text, replacement)
         }
+        if (!text.startsWith("add ")) {
+            text = TO_THE_POWER_SHORT.replace(text, " ^ ")
+        }
         text = text.replace("²", " ^ 2 ").replace("³", " ^ 3 ")
+        text = FRAC_EXPONENT.replace(text) { m ->
+            val sign = if (m.groupValues[1].isNotEmpty()) "-" else ""
+            "^ ($sign${m.groupValues[2]})"
+        }
         text = THE_RESULT_RE.replace(text, "ans")
         text = THE_ANSWER_RE.replace(text, "ans")
         text = THE_ARTICLE_RE.replace(text, " ")
@@ -366,10 +462,11 @@ internal object EnglishSpeechNormalizer {
             text = re.replace(text, replacement)
         }
 
-        // 9. Funktionen & "degrees"
+        // 9. Funktionen & "degrees" (nach Zahl -> "°" für die Engine, sonst weg; Temperatur bleibt)
         for ((re, replacement) in FUNCTION_PHRASES) {
             text = re.replace(text, replacement)
         }
+        text = NUM_DEGREES_NON_TEMP.replace(text, "$1°")
         text = DEGREES_NON_TEMP.replace(text, " ")
 
         // 10. Bezüge
@@ -377,8 +474,13 @@ internal object EnglishSpeechNormalizer {
             text = re.replace(text, replacement)
         }
 
-        // 11. Operatoren & Klammern (kompakten Bruch nach "divided by"/"over" klammern)
+        // 11. Operatoren & Klammern (kompakte Brüche nach "divided by"/"over" und nroot/recip klammern)
         text = COMPACT_FRAC_AFTER_DIV.replace(text, "$1$2($3)")
+        text = COMPACT_FRAC_AFTER_NROOT_RECIP.replace(text) { m ->
+            val op = m.groupValues[1]
+            val sign = if (m.groupValues[3].isNotEmpty()) "-" else ""
+            "$op ($sign${m.groupValues[4]})"
+        }
         for ((re, replacement) in OPERATOR_PHRASES) {
             text = re.replace(text, replacement)
         }

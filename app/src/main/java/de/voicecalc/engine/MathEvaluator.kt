@@ -1,18 +1,27 @@
 package de.voicecalc.engine
 
+import de.voicecalc.ui.model.AngleMode
 import kotlin.math.E
 import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.acos
+import kotlin.math.asin
+import kotlin.math.atan
 import kotlin.math.cos
+import kotlin.math.exp
 import kotlin.math.ln
 import kotlin.math.log10
+import kotlin.math.max
 import kotlin.math.pow
+import kotlin.math.round
 import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.math.tan
 
 class MathEvaluator(
     private val expr: String,
-    private val variables: Map<String, Double> = emptyMap()
+    private val variables: Map<String, Double> = emptyMap(),
+    private val angleMode: AngleMode = AngleMode.DEG
 ) {
     private var pos = -1
     private var ch = -1
@@ -38,7 +47,7 @@ class MathEvaluator(
         skipSpaces()
         if (pos >= 0 && expr.startsWith(s, pos, ignoreCase = true)) {
             val endPos = pos + s.length
-            if (requireWordBoundary && endPos < expr.length && expr[endPos].isLetterOrDigit()) {
+            if (requireWordBoundary && endPos < expr.length && (expr[endPos].isLetterOrDigit() || expr[endPos] == '_')) {
                 return false
             }
             pos = endPos
@@ -54,6 +63,14 @@ class MathEvaluator(
         return if (i < expr.length) expr[i].code else -1
     }
 
+    private fun peekStartsWithWord(word: String): Boolean {
+        var i = pos
+        while (i < expr.length && (expr[i] == ' ' || expr[i] == '\t')) i++
+        if (!expr.startsWith(word, i, ignoreCase = true)) return false
+        val end = i + word.length
+        return end >= expr.length || (!expr[end].isLetterOrDigit() && expr[end] != '_')
+    }
+
     fun parse(): Double {
         nextChar()
         val x = parseBitOr()
@@ -64,7 +81,7 @@ class MathEvaluator(
         return x
     }
 
-    // Bit-Präzedenz: | < xor < & < << / >> < + / - < * / / < ^ < unary < primary
+    // Präzedenz: | < xor < & < << / >> < + / - < * / / mod < ^ < unary < postfix (!, nroot) < primary
     private fun parseBitOr(): Double {
         var x = parseBitXor()
         while (eat('|'.code)) {
@@ -126,14 +143,14 @@ class MathEvaluator(
         if (ch == '%'.code) {
             nextChar()
             val next = peekNextNonSpace()
-            if (next != '*'.code && next != '/'.code) {
+            if (next != '*'.code && next != '/'.code && !peekStartsWithWord("mod")) {
                 return value to true
             }
-            // Falls danach * oder / folgt, als normalen Prozentfaktor behandeln
+            // Falls danach *, / oder mod folgt, als normalen Prozentfaktor behandeln
             value /= 100.0
         }
 
-        // Restliche Multiplikationen/Divisionen regulär abarbeiten (z. B. "250 - 2 * 15%")
+        // Restliche Multiplikationen/Divisionen/Modulo regulär abarbeiten (z. B. "250 - 2 * 15%")
         while (true) {
             value = when {
                 eat('*'.code) -> value * parsePower(consumeTrailingPercent = true)
@@ -141,6 +158,9 @@ class MathEvaluator(
                     val d = parsePower(consumeTrailingPercent = true)
                     if (d == 0.0) throw ArithmeticException("Division durch 0")
                     value / d
+                }
+                eatString("mod", requireWordBoundary = true) -> {
+                    mathMod(value, parsePower(consumeTrailingPercent = true))
                 }
                 else -> return value to false
             }
@@ -157,6 +177,9 @@ class MathEvaluator(
                     if (d == 0.0) throw ArithmeticException("Division durch 0")
                     x / d
                 }
+                eatString("mod", requireWordBoundary = true) -> {
+                    mathMod(x, parsePower(consumeTrailingPercent = true))
+                }
                 else -> return x
             }
         }
@@ -165,7 +188,9 @@ class MathEvaluator(
     private fun parsePower(consumeTrailingPercent: Boolean = true): Double {
         var x = parseUnary(consumeTrailingPercent)
         if (eat('^'.code)) {
-            x = x.pow(parsePower(consumeTrailingPercent = true))
+            val exponent = parsePower(consumeTrailingPercent = true)
+            val result = x.pow(exponent)
+            x = if (exponent % 1.0 != 0.0) snapNearInteger(result) else result
         }
         return x
     }
@@ -173,7 +198,27 @@ class MathEvaluator(
     private fun parseUnary(consumeTrailingPercent: Boolean = true): Double {
         if (eat('+'.code)) return parseUnary(consumeTrailingPercent)
         if (eat('-'.code)) return -parseUnary(consumeTrailingPercent)
-        return parsePrimary(consumeTrailingPercent)
+        return parsePostfix(consumeTrailingPercent)
+    }
+
+    // Postfix-Operatoren (!, nroot) binden stärker als unäres Minus und ^ (z. B. -5! = -120, 2^3! = 64)
+    private fun parsePostfix(consumeTrailingPercent: Boolean = true): Double {
+        var x = parsePrimary(consumeTrailingPercent)
+        while (true) {
+            when {
+                eat('!'.code) -> {
+                    x = factorial(x)
+                    if (consumeTrailingPercent && eat('%'.code)) {
+                        x /= 100.0
+                    }
+                }
+                eatString("nroot", requireWordBoundary = true) -> {
+                    val radicand = parseUnary(consumeTrailingPercent = true)
+                    x = nthRoot(x, radicand)
+                }
+                else -> return x
+            }
+        }
     }
 
     private fun parsePrimary(consumeTrailingPercent: Boolean = true): Double {
@@ -253,13 +298,28 @@ class MathEvaluator(
             val name = expr.substring(startPos, pos).lowercase()
 
             return when (name) {
-                "sin" -> sin(Math.toRadians(parseUnary(consumeTrailingPercent = true)))
-                "cos" -> cos(Math.toRadians(parseUnary(consumeTrailingPercent = true)))
-                "tan" -> tan(Math.toRadians(parseUnary(consumeTrailingPercent = true)))
+                "sin" -> sin(toRadians(parseUnary(consumeTrailingPercent = true)))
+                "cos" -> cos(toRadians(parseUnary(consumeTrailingPercent = true)))
+                "tan" -> {
+                    val rad = toRadians(parseUnary(consumeTrailingPercent = true))
+                    if (abs(cos(rad)) < 1e-15) throw ArithmeticException("Tangens nicht definiert")
+                    tan(rad)
+                }
+                "asin" -> fromRadians(asin(clampUnitInterval(parseUnary(consumeTrailingPercent = true))))
+                "acos" -> fromRadians(acos(clampUnitInterval(parseUnary(consumeTrailingPercent = true))))
+                "atan" -> fromRadians(atan(parseUnary(consumeTrailingPercent = true)))
                 "sqrt" -> {
                     val arg = parseUnary(consumeTrailingPercent = true)
                     if (arg < 0.0) throw ArithmeticException("Wurzel aus negativer Zahl")
                     sqrt(arg)
+                }
+                "nthroot" -> {
+                    if (!eat('('.code)) throw IllegalArgumentException("Ungültige Eingabe")
+                    val n = parseBitOr()
+                    if (!eat(';'.code)) throw IllegalArgumentException("Ungültige Eingabe")
+                    val x = parseBitOr()
+                    if (!eat(')'.code)) throw IllegalArgumentException("Ungültige Eingabe")
+                    nthRoot(n, x)
                 }
                 "log" -> {
                     val arg = parseUnary(consumeTrailingPercent = true)
@@ -271,6 +331,14 @@ class MathEvaluator(
                     if (arg <= 0.0) throw ArithmeticException("Logarithmus undefiniert")
                     ln(arg)
                 }
+                "exp" -> exp(parseUnary(consumeTrailingPercent = true))
+                "abs" -> abs(parseUnary(consumeTrailingPercent = true))
+                "fact" -> factorial(parseUnary(consumeTrailingPercent = true))
+                "recip" -> {
+                    val arg = parseUnary(consumeTrailingPercent = true)
+                    if (arg == 0.0) throw ArithmeticException("Division durch 0")
+                    1.0 / arg
+                }
                 "quersumme" -> quersumme(parseUnary(consumeTrailingPercent = true))
                 "pi" -> PI
                 "e" -> E
@@ -280,4 +348,64 @@ class MathEvaluator(
 
         throw IllegalArgumentException("Ungültige Eingabe")
     }
+
+    private fun toRadians(value: Double): Double =
+        if (angleMode == AngleMode.DEG) Math.toRadians(value) else value
+
+    private fun fromRadians(rad: Double): Double =
+        if (angleMode == AngleMode.DEG) snapNearInteger(Math.toDegrees(rad)) else rad
+
+    private fun clampUnitInterval(x: Double): Double {
+        if (abs(x) > 1.0 + 1e-12) {
+            throw ArithmeticException("Nur Werte von -1 bis 1")
+        }
+        return x.coerceIn(-1.0, 1.0)
+    }
+
+    private fun factorial(x: Double): Double {
+        if (x.isNaN() || x.isInfinite() || x < 0.0 || x % 1.0 != 0.0) {
+            throw ArithmeticException("Fakultät nicht definiert")
+        }
+        if (x > 170.0) throw ArithmeticException("Ergebnis zu groß")
+        val n = x.toInt()
+        var result = 1.0
+        for (i in 2..n) {
+            result *= i
+        }
+        return result
+    }
+
+    // Mathematischer Rest mit Vorzeichen des Teilers (z. B. -17 mod 5 = 3)
+    private fun mathMod(a: Double, b: Double): Double {
+        if (b == 0.0) throw ArithmeticException("Division durch 0")
+        val r = ((a % b) + b) % b
+        return if (r == 0.0) 0.0 else r
+    }
+}
+
+/** Rundet Gleitkomma-Rauschen nahe ganzer Zahlen (z. B. 64^(1/3) = 4); NaN/Infinity unverändert. */
+internal fun snapNearInteger(value: Double): Double {
+    if (!value.isFinite()) return value
+    val r = round(value)
+    if (abs(value - r) <= 1e-12 * max(1.0, abs(r))) {
+        return if (r == 0.0) 0.0 else r
+    }
+    return value
+}
+
+/** Berechnet die n-te Wurzel aus x (ungerade ganze n erlauben negatives x). */
+fun nthRoot(n: Double, x: Double): Double {
+    if (n.isNaN() || x.isNaN()) return Double.NaN
+    if (n == 0.0) throw ArithmeticException("Wurzel nicht definiert")
+    if (x == 0.0) {
+        if (n < 0.0) throw ArithmeticException("Division durch 0")
+        return 0.0
+    }
+    if (x < 0.0) {
+        if (!n.isFinite() || n % 1.0 != 0.0 || abs(n % 2.0) != 1.0) {
+            throw ArithmeticException("Wurzel aus negativer Zahl")
+        }
+        return snapNearInteger(-(abs(x).pow(1.0 / n)))
+    }
+    return snapNearInteger(x.pow(1.0 / n))
 }
