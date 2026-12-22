@@ -1,12 +1,16 @@
 package de.voicecalc.engine
 
+import de.voicecalc.ui.model.AppLanguage
 import de.voicecalc.ui.model.CalcMode
 import java.math.BigDecimal
 import java.math.MathContext
+import java.text.DecimalFormatSymbols
 import java.util.Locale
 import kotlin.math.abs
 
 class CalculatorEngine {
+
+    var language: AppLanguage = AppLanguage.DE
 
     private val variables = mutableMapOf<String, Double>("ans" to 0.0)
 
@@ -43,10 +47,13 @@ class CalculatorEngine {
         if (usable.isEmpty()) {
             return CandidateResult(
                 "",
-                CalcResult(
-                    displayExpression = "",
-                    resultText = "Nicht verstanden",
-                    isError = true
+                EngineTexts.localize(
+                    CalcResult(
+                        displayExpression = "",
+                        resultText = "Nicht verstanden",
+                        isError = true
+                    ),
+                    language
                 )
             )
         }
@@ -67,7 +74,10 @@ class CalculatorEngine {
         return CandidateResult(first, res)
     }
 
-    fun evaluate(rawInput: String, mode: CalcMode, isVoice: Boolean = false): CalcResult {
+    fun evaluate(rawInput: String, mode: CalcMode, isVoice: Boolean = false): CalcResult =
+        EngineTexts.localize(evaluateInternal(rawInput, mode, isVoice), language)
+
+    private fun evaluateInternal(rawInput: String, mode: CalcMode, isVoice: Boolean): CalcResult {
         val trimmed = rawInput.trim()
         if (trimmed.isBlank()) {
             return CalcResult("", "0", 0.0)
@@ -77,23 +87,35 @@ class CalculatorEngine {
             return CalcResult(trimmed, "Ungültige Eingabe", isError = true)
         }
 
-        val cleaned = if (isVoice) {
-            VOICE_TRAILING_EQUALS.replace(trimmed, "").trim().ifBlank { trimmed }
+        val voicePreNormalized = if (isVoice) {
+            when (language) {
+                AppLanguage.DE -> {
+                    val cleaned = VOICE_TRAILING_EQUALS.replace(trimmed, "").trim().ifBlank { trimmed }
+                    normalizeGermanNumbers(cleaned)
+                }
+
+                AppLanguage.EN -> {
+                    EnglishSpeechNormalizer.normalize(trimmed, progMode = mode == CalcMode.PROG)
+                }
+            }
         } else {
             trimmed
         }
-        val voicePreNormalized = if (isVoice) normalizeGermanNumbers(cleaned) else cleaned
 
         // 1. Einheiten-Umrechnung direkt prüfen (z. B. "3,5 Zoll in Millimeter")
-        UnitConverter.tryConvert(voicePreNormalized)?.let { conv ->
+        UnitConverter.tryConvert(voicePreNormalized, language.numberLocale)?.let { conv ->
             conv.numericValue?.let { updateAns(it) }
             return conv
         }
 
         // 2. Variablen-Zuweisung prüfen (z. B. "setze x gleich 15" oder "x = 15")
-        val normalizedForVar = voicePreNormalized.lowercase(Locale.GERMAN)
-            .replace(Regex("""^(?:setze|speichere)\s+"""), "")
-            .replace(Regex("""\s+(?:gleich|ist)\s+"""), " = ")
+        val normalizedForVar = if (language == AppLanguage.DE) {
+            voicePreNormalized.lowercase(Locale.GERMAN)
+                .replace(Regex("""^(?:setze|speichere)\s+"""), "")
+                .replace(Regex("""\s+(?:gleich|ist)\s+"""), " = ")
+        } else {
+            voicePreNormalized.lowercase(Locale.ROOT)
+        }
 
         val varAssignRegex = Regex("""^([a-z][a-z0-9_]*)\s*=\s*(.+)$""")
         varAssignRegex.matchEntire(normalizedForVar)?.let { match ->
@@ -187,26 +209,20 @@ class CalculatorEngine {
     private fun normalizeGermanNumbers(raw: String): String {
         var text = raw.lowercase(Locale.GERMAN).trim()
 
-        // Gesprochene Brüche zuerst ersetzen (bevor "ein", "drei" etc. ersetzt werden)
-        val fractionWords = listOf(
-            "drei viertel" to "(3/4)",
-            "ein viertel" to "(1/4)",
-            "ein halbes" to "(1/2)",
-            "ein halb" to "(1/2)",
-            "drei achtel" to "(3/8)",
-            "ein achtel" to "(1/8)",
-            "zwei drittel" to "(2/3)",
-            "ein drittel" to "(1/3)",
-            "ein hundert" to "100",
-            "ein tausend" to "1000",
-            "viertel" to "(1/4)",
-            "halb" to "(1/2)"
-        )
-        for ((from, to) in fractionWords) {
-            text = text.replace(wordRegex(from), to)
+        // a) "anderthalb", "eineinhalb" -> "(3/2)"; "<zwei..zwölf>einhalb" -> "((2*N+1)/2)"
+        text = text.replace(wordRegex("anderthalb"), "(3/2)")
+        text = text.replace(wordRegex("eineinhalb"), "(3/2)")
+        for ((word, n) in GERMAN_EINHALB_WORDS) {
+            text = text.replace(wordRegex("${word}einhalb"), "(${2 * n + 1}/2)")
         }
 
-        // Häufige deutsche Zahlwörter aus SpeechRecognizer
+        // b) Zusammengeschriebene Brüche mit Leerzeichen trennen ("einhalb" -> "ein halb")
+        text = GERMAN_COMPOUND_FRACTION.replace(text, "$1 $2")
+
+        // c) "ein hundert" / "ein tausend", dann bestehende Zahlwörter -> Ziffern
+        text = text.replace(wordRegex("ein hundert"), "100")
+        text = text.replace(wordRegex("ein tausend"), "1000")
+
         val numberWords = listOf(
             "null" to "0",
             "eins" to "1",
@@ -233,11 +249,30 @@ class CalculatorEngine {
             text = text.replace(wordRegex(word), digit)
         }
 
+        // d) "<Zahl> <nenner>" -> "(<Zahl>/<N>)"
+        text = GERMAN_NUM_DENOM.replace(text) { m ->
+            val denom = GERMAN_DENOMINATORS[m.groupValues[2]] ?: return@replace m.value
+            "(${m.groupValues[1]}/$denom)"
+        }
+
+        // e) Alleinstehender Nenner -> "(1/N)"
+        text = GERMAN_STANDALONE_DENOM.replace(text) { m ->
+            val denom = GERMAN_DENOMINATORS[m.groupValues[1]] ?: return@replace m.value
+            "(1/$denom)"
+        }
+
+        // f) "(a/b) von" -> "(a/b) * "
+        text = GERMAN_FRACTION_VON.replace(text, "$1 * ")
+
+        // g) Kompakten Bruch nach "geteilt durch" / "dividiert durch" / "durch" klammern
+        text = GERMAN_COMPACT_FRAC_AFTER_DIV.replace(text, "$1$2($3)")
+
         return text
     }
 
     private fun normalizeExpression(raw: String, isVoice: Boolean): String {
-        var text = raw.lowercase(Locale.GERMAN).trim()
+        val lowerLocale = if (language == AppLanguage.EN) Locale.ROOT else Locale.GERMAN
+        var text = raw.lowercase(lowerLocale).trim()
 
         // Ausgabe-Direktiven immer entfernen (sowohl Sprache als auch Text)
         text = text
@@ -246,8 +281,10 @@ class CalculatorEngine {
             .replace(wordRegex("in binär"), "")
             .replace(Regex("""\bin bin\b"""), "")
 
-        // Füllwörter nur bei Sprache (vor Operator-/Zahl-Ersetzung)
-        if (isVoice) {
+        val isGermanVoice = isVoice && language == AppLanguage.DE
+
+        // Füllwörter nur bei deutscher Sprache (vor Operator-/Zahl-Ersetzung)
+        if (isGermanVoice) {
             text = text.replace(Regex("""^\s*mal eben\b"""), "")
             for (filler in VOICE_FILLER_PHRASES) {
                 text = text.replace(wordRegex(filler), " ")
@@ -262,8 +299,8 @@ class CalculatorEngine {
                 .trim()
         }
 
-        // Weiterrechnen bei Sprache; Euro/€ Sprache und Tastatur als Leerraum
-        if (isVoice) {
+        // Weiterrechnen bei deutscher Sprache; Euro/€ Sprache und Tastatur als Leerraum
+        if (isGermanVoice) {
             // Artikel vor Funktionswörtern ("die quersumme ...", "die wurzel aus 16")
             text = VOICE_FUNCTION_ARTICLE.replace(text, "")
             // Bezugswörter hinter Funktionen: "quersumme daraus", "wurzel davon" → Funktion von ans
@@ -292,66 +329,78 @@ class CalculatorEngine {
             .replace(Regex("""\beuros?\b"""), " ")
             .trim()
 
-        // Tausenderpunkte nur bei Sprache, bevor "komma"/"," zu "." werden
-        if (isVoice) {
+        // Tausenderpunkte nur bei deutscher Sprache, bevor "komma"/"," zu "." werden
+        if (isGermanVoice) {
             text = THOUSAND_DOTS.replace(text) { match ->
                 match.value.replace(".", "")
             }
         }
 
-        // Symbole & Multi-Wort-Phrasen (längere immer vor kürzeren)
-        val phraseReplacements = listOf(
-            "quersumme von" to "quersumme ",
-            "quersumme aus" to "quersumme ",
-            "quadratwurzel aus" to "sqrt ",
-            "quadratwurzel von" to "sqrt ",
-            "quadratwurzel" to "sqrt ",
-            "wurzel aus" to "sqrt ",
-            "wurzel von" to "sqrt ",
-            "natürlicher logarithmus von" to "ln ",
-            "natürlicher logarithmus" to "ln ",
-            "logarithmus von" to "log ",
-            "sinus von" to "sin ",
-            "kosinus von" to "cos ",
-            "cosinus von" to "cos ",
-            "tangens von" to "tan ",
-            "geteilt durch" to " / ",
-            "dividiert durch" to " / ",
-            "prozent von" to "/100*",
-            "bitweise und" to " & ",
-            "bitweise oder" to " | ",
-            "bitweise xor" to " xor ",
-            "klammer auf" to "(",
-            "klammer zu" to ")"
+        // Sprachübergreifende Funktionsphrasen (immer, damit EN-displayExpression "digit sum" erneut auswertbar ist)
+        val universalPhrases = listOf(
+            "digit sum of" to "quersumme ",
+            "digit sum" to "quersumme "
         )
-        for ((from, to) in phraseReplacements) {
+        for ((from, to) in universalPhrases) {
             text = text.replace(wordRegex(from), to)
         }
 
-        // Einzelwörter mit Wortgrenzen (schützt Variablennamen wie "maximal", "normal")
-        val wordReplacements = listOf(
-            "sinus" to "sin ",
-            "kosinus" to "cos ",
-            "cosinus" to "cos ",
-            "tangens" to "tan ",
-            "logarithmus" to "log ",
-            "wurzel" to "sqrt ",
-            "durch" to " / ",
-            "mal" to " * ",
-            "plus" to " + ",
-            "minus" to " - ",
-            "hoch" to " ^ ",
-            "prozent" to "%",
-            "and" to " & ",
-            "or" to " | ",
-            "komma" to "."
-        )
-        for ((from, to) in wordReplacements) {
-            text = text.replace(wordRegex(from), to)
-        }
+        // Deutsche Phrasen & Einzelwörter (bei EN-Spracheingabe bereits durch EnglishSpeechNormalizer erledigt)
+        if (language == AppLanguage.DE || !isVoice) {
+            // Symbole & Multi-Wort-Phrasen (längere immer vor kürzeren)
+            val phraseReplacements = listOf(
+                "quersumme von" to "quersumme ",
+                "quersumme aus" to "quersumme ",
+                "quadratwurzel aus" to "sqrt ",
+                "quadratwurzel von" to "sqrt ",
+                "quadratwurzel" to "sqrt ",
+                "wurzel aus" to "sqrt ",
+                "wurzel von" to "sqrt ",
+                "natürlicher logarithmus von" to "ln ",
+                "natürlicher logarithmus" to "ln ",
+                "logarithmus von" to "log ",
+                "sinus von" to "sin ",
+                "kosinus von" to "cos ",
+                "cosinus von" to "cos ",
+                "tangens von" to "tan ",
+                "geteilt durch" to " / ",
+                "dividiert durch" to " / ",
+                "prozent von" to "/100*",
+                "bitweise und" to " & ",
+                "bitweise oder" to " | ",
+                "bitweise xor" to " xor ",
+                "klammer auf" to "(",
+                "klammer zu" to ")"
+            )
+            for ((from, to) in phraseReplacements) {
+                text = text.replace(wordRegex(from), to)
+            }
 
-        // "% von" nach Ersetzung von "prozent" (STT liefert oft "10 % von 200")
-        text = text.replace(Regex("""%\s*von\b"""), "/100*")
+            // Einzelwörter mit Wortgrenzen (schützt Variablennamen wie "maximal", "normal")
+            val wordReplacements = listOf(
+                "sinus" to "sin ",
+                "kosinus" to "cos ",
+                "cosinus" to "cos ",
+                "tangens" to "tan ",
+                "logarithmus" to "log ",
+                "wurzel" to "sqrt ",
+                "durch" to " / ",
+                "mal" to " * ",
+                "plus" to " + ",
+                "minus" to " - ",
+                "hoch" to " ^ ",
+                "prozent" to "%",
+                "and" to " & ",
+                "or" to " | ",
+                "komma" to "."
+            )
+            for ((from, to) in wordReplacements) {
+                text = text.replace(wordRegex(from), to)
+            }
+
+            // "% von" nach Ersetzung von "prozent" (STT liefert oft "10 % von 200")
+            text = text.replace(Regex("""%\s*von\b"""), "/100*")
+        }
 
         // Direkte UI-Symbole
         text = text
@@ -430,13 +479,66 @@ class CalculatorEngine {
             val longVal = v.toLong()
             return if (longVal == 0L) "0" else longVal.toString()
         }
-        val formatted = String.format(Locale.GERMAN, "%.6f", v).trimEnd('0').trimEnd(',')
+        val locale = language.numberLocale
+        val sep = DecimalFormatSymbols.getInstance(locale).decimalSeparator
+        val formatted = String.format(locale, "%.6f", v).trimEnd('0').trimEnd(sep)
         return if (formatted == "-0") "0" else formatted
     }
 
     private companion object {
         const val MAX_INPUT_LENGTH = 300
         const val MAX_PAREN_DEPTH = 50
+
+        private val GERMAN_EINHALB_WORDS = listOf(
+            "zwei" to 2,
+            "zwo" to 2,
+            "drei" to 3,
+            "vier" to 4,
+            "fünf" to 5,
+            "sechs" to 6,
+            "sieben" to 7,
+            "acht" to 8,
+            "neun" to 9,
+            "zehn" to 10,
+            "elf" to 11,
+            "zwölf" to 12
+        )
+
+        private const val GERMAN_DENOM_PATTERN =
+            "halbes|halber|halben|halbe|halb|drittel|viertel|fünftel|sechstel|siebentel|siebtel|achtel|neuntel|zehntel"
+
+        private val GERMAN_DENOMINATORS = mapOf(
+            "halb" to 2,
+            "halbe" to 2,
+            "halbes" to 2,
+            "halber" to 2,
+            "halben" to 2,
+            "drittel" to 3,
+            "viertel" to 4,
+            "fünftel" to 5,
+            "sechstel" to 6,
+            "siebtel" to 7,
+            "siebentel" to 7,
+            "achtel" to 8,
+            "neuntel" to 9,
+            "zehntel" to 10
+        )
+
+        private val GERMAN_COMPOUND_FRACTION = Regex(
+            """(?<![\p{L}\p{N}_])(ein|zwei|zwo|drei|vier|fünf|sechs|sieben|acht|neun|zehn)($GERMAN_DENOM_PATTERN)(?![\p{L}\p{N}_])"""
+        )
+        private val GERMAN_NUM_DENOM = Regex(
+            """(?<![\p{L}\p{N}_])(\d+(?:[.,]\d+)?)\s+($GERMAN_DENOM_PATTERN)(?![\p{L}\p{N}_])"""
+        )
+        private val GERMAN_STANDALONE_DENOM = Regex(
+            """(?<![\p{L}\p{N}_])($GERMAN_DENOM_PATTERN)(?![\p{L}\p{N}_])"""
+        )
+        private val GERMAN_FRACTION_VON = Regex(
+            """(\(\d+(?:[.,]\d+)?/\d+\))\s+von(?![\p{L}\p{N}_])"""
+        )
+        private val GERMAN_COMPACT_FRAC_AFTER_DIV = Regex(
+            """(?<![\p{L}\p{N}_])((?:geteilt|dividiert)\s+durch|durch)(\s+)(\d+/\d+)(?![/\d])"""
+        )
 
         // "x" bzw. ":" zwischen Zahl/Klammer und Zahl/Klammer; Variable x (z. B. "x + 5") bleibt
         private val MULT_X = Regex("""(\d|\))(\s*)x\s*(?=[\d(])""")

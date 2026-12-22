@@ -134,7 +134,26 @@ class VoiceParserCorpusTest {
         Case("Quadratwurzel aus 16 ist gleich", CalcMode.SCI, 4.0),
         Case("setze x gleich 5", CalcMode.VAR, 5.0),
         Case("x = 5", CalcMode.VAR, 5.0),
-        Case("setze x gleich 5 ist gleich", CalcMode.VAR, 5.0)
+        Case("setze x gleich 5 ist gleich", CalcMode.VAR, 5.0),
+
+        // Allgemeine deutsche Brüche & Bruch-Division
+        Case("drei halbe mal 5/6 x 9/8", CalcMode.STD, 1.40625),
+        Case("einhalb geteilt durch 3/5 + 7/9 x 22", CalcMode.STD, 5.0 / 6.0 + 154.0 / 9.0),
+        Case("anderthalb mal 2", CalcMode.STD, 3.0),
+        Case("eineinhalb plus 0,5", CalcMode.STD, 2.0),
+        Case("zweieinhalb mal 4", CalcMode.STD, 10.0),
+        Case("dreiviertel mal 8", CalcMode.STD, 6.0),
+        Case("ein drittel mal 9", CalcMode.STD, 3.0),
+        Case("zwei drittel mal 9", CalcMode.STD, 6.0),
+        Case("zwei fünftel mal 10", CalcMode.STD, 4.0),
+        Case("fünf sechstel mal 12", CalcMode.STD, 10.0),
+        Case("drei siebtel mal 14", CalcMode.STD, 6.0),
+        Case("zwei siebentel mal 7", CalcMode.STD, 2.0),
+        Case("fünf achtel mal 8", CalcMode.STD, 5.0),
+        Case("vier neuntel mal 9", CalcMode.STD, 4.0),
+        Case("sieben zehntel mal 10", CalcMode.STD, 7.0),
+        Case("15 halbe", CalcMode.STD, 7.5),
+        Case("drei viertel von 8", CalcMode.STD, 6.0)
     )
 
     private fun ans(value: Double): (CalculatorEngine) -> Unit =
