@@ -184,10 +184,9 @@ private fun VoiceCalcApp(
                 onHistoryClick = viewModel::onHistoryClick,
                 onPttStart = {
                     if (hasAudioPermission()) {
-                        if (state.isHandsFree) viewModel.setHandsFree(false)
-                        voiceController.startPushToTalk()
+                        voiceController.onSpeakPressed()
                     } else {
-                        // Kein hängendes startPushToTalk() nach Dialog-Release; stattdessen klarer Hinweis
+                        // Kein hängendes onSpeakPressed() nach Dialog-Release; stattdessen klarer Hinweis
                         requestAudioPermission {
                             viewModel.onVoicePartial(
                                 UiStrings.of(viewModel.uiState.value.language).micReadyHoldToSpeak
@@ -196,7 +195,7 @@ private fun VoiceCalcApp(
                     }
                 },
                 onPttEnd = {
-                    voiceController.stopPushToTalk()
+                    voiceController.onSpeakReleased()
                 },
                 updateIndicator = if (updateState !is UpdateViewModel.UpdateState.Idle) {
                     { UpdateIndicator(onClick = updateVm::showDialog) }

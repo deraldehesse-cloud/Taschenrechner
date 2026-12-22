@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -48,7 +49,7 @@ fun RetroLcdDisplay(
     val strings = LocalUiStrings.current
 
     // Äußerer schwarzer LCD-Rahmen
-    Box(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
@@ -56,6 +57,15 @@ fun RetroLcdDisplay(
             .border(2.dp, RetroColors.ChassisBorder, RoundedCornerShape(12.dp))
             .padding(8.dp)
     ) {
+        val isCompact = maxHeight < 150.dp
+        val resultFontSize = when {
+            state.isError && isCompact -> 17.sp
+            state.isError -> 20.sp
+            isCompact -> 26.sp
+            else -> 34.sp
+        }
+        val heardMaxLines = if (isCompact) 1 else 2
+
         // Eigentliches Oliv-LCD
         Column(
             modifier = Modifier
@@ -119,7 +129,7 @@ fun RetroLcdDisplay(
 
             HorizontalDivider(
                 color = RetroColors.LcdInk.copy(alpha = 0.2f),
-                modifier = Modifier.padding(vertical = 4.dp)
+                modifier = Modifier.padding(vertical = if (isCompact) 2.dp else 4.dp)
             )
 
             // Untere LCD-Hälfte: Voice-Transkript, Formel, Ergebnis
@@ -154,11 +164,12 @@ fun RetroLcdDisplay(
                 Text(
                     text = state.result,
                     fontFamily = LcdFont,
-                    fontSize = if (state.isError) 20.sp else 34.sp,
+                    fontSize = resultFontSize,
                     fontWeight = FontWeight.Bold,
                     color = RetroColors.LcdInk,
                     textAlign = TextAlign.End,
                     maxLines = 1,
+                    softWrap = false,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -173,7 +184,7 @@ fun RetroLcdDisplay(
                                 fontSize = 10.sp,
                                 color = RetroColors.LcdInkMuted,
                                 textAlign = TextAlign.End,
-                                maxLines = 2,
+                                maxLines = heardMaxLines,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.fillMaxWidth()
                             )

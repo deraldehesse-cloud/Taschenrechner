@@ -43,7 +43,7 @@ class UiStringsTest {
         val en = UiStrings.EN
         assertEquals("SPEAK", en.speak)
         assertEquals("LISTENING…", en.listening)
-        assertEquals("Hold to speak", en.holdToSpeak)
+        assertEquals("Tap or hold to speak", en.holdToSpeak)
         assertEquals("Recording", en.recordingActive)
         assertEquals("Not understood", en.notUnderstood)
         assertEquals("Heard:", en.heardPrefix)
@@ -56,7 +56,7 @@ class UiStringsTest {
         assertEquals("Type e.g. x = 15 or STO", en.varHint)
         assertEquals("Microphone permission denied", en.micPermissionDenied)
         assertEquals("Microphone permission missing", en.micPermissionMissing)
-        assertEquals("Microphone ready – hold the key to speak", en.micReadyHoldToSpeak)
+        assertEquals("Microphone ready – tap or hold", en.micReadyHoldToSpeak)
         assertEquals("No speech service available", en.noSpeechService)
         assertEquals("Speech service busy", en.speechServiceBusy)
         assertEquals("Speech error (code 7)", en.speechError(7))

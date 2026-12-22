@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.mandatorySystemGestures
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -30,14 +31,17 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Backspace
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.voicecalc.ui.components.PushToTalkKey
@@ -84,6 +88,7 @@ fun CalculatorScreen(
     val safeInsets = WindowInsets.systemBars
         .union(WindowInsets.displayCutout)
         .union(WindowInsets.mandatorySystemGestures.only(WindowInsetsSides.Bottom))
+        .union(WindowInsets.ime)
 
     Column(
         modifier = Modifier
@@ -94,94 +99,99 @@ fun CalculatorScreen(
         verticalArrangement = Arrangement.spacedBy(NOMINAL_GAP_DP.dp)
     ) {
         // 1. Modus-Leiste + Sprach-Chip + Hands-Free-Schalter mit Status-LED
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
+        CappedFontScale(maxFontScale = 1.1f) {
             Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .horizontalScroll(rememberScrollState()),
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                CalcMode.entries.forEach { mode ->
-                    val selected = state.mode == mode
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    CalcMode.entries.forEach { mode ->
+                        val selected = state.mode == mode
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(if (selected) RetroColors.KeyEquals else RetroColors.KeyDigit)
+                                .clickable { onModeSelect(mode) }
+                                .padding(horizontal = 6.dp, vertical = 5.dp)
+                        ) {
+                            Text(
+                                text = mode.label,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (selected) Color.Black else Color.LightGray,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
+                }
+
+                // Rechte Gruppe: optional UPD-Indikator + Sprach-Chip + Hands-Free-Schalter
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val indicator = updateIndicator
+                    if (indicator != null) {
+                        indicator()
+                    }
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(6.dp))
-                            .background(if (selected) RetroColors.KeyEquals else RetroColors.KeyDigit)
-                            .clickable { onModeSelect(mode) }
+                            .background(RetroColors.KeyDigit)
+                            .clickable(
+                                onClickLabel = strings.switchLanguage,
+                                role = Role.Button,
+                                onClick = onToggleLanguage
+                            )
+                            .semantics { contentDescription = strings.switchLanguage }
                             .padding(horizontal = 6.dp, vertical = 5.dp)
                     ) {
                         Text(
-                            text = mode.label,
+                            text = state.language.label,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
-                            color = if (selected) Color.Black else Color.LightGray,
-                            maxLines = 1
+                            color = RetroColors.KeyEquals,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
-                }
-            }
-
-            // Rechte Gruppe: optional UPD-Indikator + Sprach-Chip + Hands-Free-Schalter
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                val indicator = updateIndicator
-                if (indicator != null) {
-                    indicator()
-                }
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(RetroColors.KeyDigit)
-                        .clickable(
-                            onClickLabel = strings.switchLanguage,
-                            role = Role.Button,
-                            onClick = onToggleLanguage
-                        )
-                        .semantics { contentDescription = strings.switchLanguage }
-                        .padding(horizontal = 6.dp, vertical = 5.dp)
-                ) {
-                    Text(
-                        text = state.language.label,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = RetroColors.KeyEquals,
-                        maxLines = 1
-                    )
-                }
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(RetroColors.KeyDigit)
-                        .clickable { onToggleHandsFree() }
-                        .padding(horizontal = 6.dp, vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Box(
+                    Row(
                         modifier = Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(
-                                when {
-                                    state.isListening -> RetroColors.LedListening
-                                    state.isHandsFree -> RetroColors.LedHandsFree
-                                    else -> RetroColors.LedOff
-                                }
-                            )
-                    )
-                    Text(
-                        text = "FREE",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = if (state.isHandsFree) Color.White else Color.Gray,
-                        maxLines = 1
-                    )
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(RetroColors.KeyDigit)
+                            .clickable { onToggleHandsFree() }
+                            .padding(horizontal = 6.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    when {
+                                        state.isListening -> RetroColors.LedListening
+                                        state.isHandsFree -> RetroColors.LedHandsFree
+                                        else -> RetroColors.LedOff
+                                    }
+                                )
+                        )
+                        Text(
+                            text = "FREE",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (state.isHandsFree) Color.White else Color.Gray,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
                 }
             }
         }
@@ -204,66 +214,90 @@ fun CalculatorScreen(
                     horizontalArrangement = Arrangement.spacedBy(NOMINAL_GAP_DP.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    RetroLcdDisplay(
-                        state = state,
-                        onHistoryClick = onHistoryClick,
-                        onClearHistory = onClearAll,
+                    Box(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
-                    )
-                    KeypadBlock(
-                        state = state,
-                        keypadHeightDp = keypadHeight,
-                        nominalKeypadDp = nominalKeypadDp,
-                        modeRows = modeRows,
-                        onKeyInput = onKeyInput,
-                        onToggleFraction = onToggleFraction,
-                        onConvertBaseShortcut = onConvertBaseShortcut,
-                        onConvertUnitShortcut = onConvertUnitShortcut,
-                        onStoreVariable = onStoreVariable,
-                        onClear = onClear,
-                        onClearAll = onClearAll,
-                        onBackspace = onBackspace,
-                        onEvaluate = onEvaluate,
-                        onUseAns = onUseAns,
-                        onPttStart = onPttStart,
-                        onPttEnd = onPttEnd,
-                        modifier = Modifier.weight(1.3f)
-                    )
+                    ) {
+                        CappedFontScale(maxFontScale = 1.3f) {
+                            RetroLcdDisplay(
+                                state = state,
+                                onHistoryClick = onHistoryClick,
+                                onClearHistory = onClearAll,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                    }
+                    Box(modifier = Modifier.weight(1.3f)) {
+                        CappedFontScale(maxFontScale = 1.1f) {
+                            KeypadBlock(
+                                state = state,
+                                keypadHeightDp = keypadHeight,
+                                nominalKeypadDp = nominalKeypadDp,
+                                modeRows = modeRows,
+                                onKeyInput = onKeyInput,
+                                onToggleFraction = onToggleFraction,
+                                onConvertBaseShortcut = onConvertBaseShortcut,
+                                onConvertUnitShortcut = onConvertUnitShortcut,
+                                onStoreVariable = onStoreVariable,
+                                onClear = onClear,
+                                onClearAll = onClearAll,
+                                onBackspace = onBackspace,
+                                onEvaluate = onEvaluate,
+                                onUseAns = onUseAns,
+                                onPttStart = onPttStart,
+                                onPttEnd = onPttEnd,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
                 }
             } else {
                 val availableForKeypad = (maxHeight.value - NOMINAL_GAP_DP).coerceAtLeast(0f)
-                val keypadHeight = keypadHeightDp(availableForKeypad, nominalKeypadDp)
+                val keypadHeight = keypadHeightDp(
+                    availableDp = availableForKeypad,
+                    nominalDp = nominalKeypadDp,
+                    minLcdDp = 140f
+                )
                 Column(
                     modifier = Modifier.fillMaxSize(),
                     verticalArrangement = Arrangement.spacedBy(NOMINAL_GAP_DP.dp)
                 ) {
-                    RetroLcdDisplay(
-                        state = state,
-                        onHistoryClick = onHistoryClick,
-                        onClearHistory = onClearAll,
-                        modifier = Modifier.weight(1f)
-                    )
-                    KeypadBlock(
-                        state = state,
-                        keypadHeightDp = keypadHeight,
-                        nominalKeypadDp = nominalKeypadDp,
-                        modeRows = modeRows,
-                        onKeyInput = onKeyInput,
-                        onToggleFraction = onToggleFraction,
-                        onConvertBaseShortcut = onConvertBaseShortcut,
-                        onConvertUnitShortcut = onConvertUnitShortcut,
-                        onStoreVariable = onStoreVariable,
-                        onClear = onClear,
-                        onClearAll = onClearAll,
-                        onBackspace = onBackspace,
-                        onEvaluate = onEvaluate,
-                        onUseAns = onUseAns,
-                        onPttStart = onPttStart,
-                        onPttEnd = onPttEnd,
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                    ) {
+                        CappedFontScale(maxFontScale = 1.3f) {
+                            RetroLcdDisplay(
+                                state = state,
+                                onHistoryClick = onHistoryClick,
+                                onClearHistory = onClearAll,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                    }
+                    CappedFontScale(maxFontScale = 1.1f) {
+                        KeypadBlock(
+                            state = state,
+                            keypadHeightDp = keypadHeight,
+                            nominalKeypadDp = nominalKeypadDp,
+                            modeRows = modeRows,
+                            onKeyInput = onKeyInput,
+                            onToggleFraction = onToggleFraction,
+                            onConvertBaseShortcut = onConvertBaseShortcut,
+                            onConvertUnitShortcut = onConvertUnitShortcut,
+                            onStoreVariable = onStoreVariable,
+                            onClear = onClear,
+                            onClearAll = onClearAll,
+                            onBackspace = onBackspace,
+                            onEvaluate = onEvaluate,
+                            onUseAns = onUseAns,
+                            onPttStart = onPttStart,
+                            onPttEnd = onPttEnd,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
                 }
             }
         }
@@ -529,4 +563,17 @@ private fun ColumnScope.ModeFunctionKeys(
             }
         }
     }
+}
+
+@Composable
+private fun CappedFontScale(
+    maxFontScale: Float,
+    content: @Composable () -> Unit
+) {
+    val density = LocalDensity.current
+    val capped = Density(
+        density = density.density,
+        fontScale = cappedFontScale(density.fontScale, maxFontScale)
+    )
+    CompositionLocalProvider(LocalDensity provides capped, content = content)
 }

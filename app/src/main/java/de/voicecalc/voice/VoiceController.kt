@@ -5,6 +5,7 @@ import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -21,10 +22,14 @@ class VoiceController(
 ) {
     private val appContext = context.applicationContext
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val pttGesture = PttGesture()
     private var recognizer: SpeechRecognizer? = null
 
     private var isHandsFreeActive = false
     private var pausedByLifecycle = false
+    private var sessionActive = false
+    private var pendingStopAfterReady = false
+    private var suppressCallbacks = false
     private var isListening = false
     private var isDestroyed = false
     private var consecutiveErrors = 0
@@ -34,7 +39,7 @@ class VoiceController(
         get() = UiStrings.of(language)
 
     private val restartRunnable = Runnable {
-        if (!isDestroyed && isHandsFreeActive && !pausedByLifecycle && !isListening) {
+        if (!isDestroyed && isHandsFreeActive && !pausedByLifecycle && !sessionActive) {
             startInternal()
         }
     }
@@ -56,9 +61,14 @@ class VoiceController(
         recognizer = SpeechRecognizer.createSpeechRecognizer(appContext).apply {
             setRecognitionListener(object : RecognitionListener {
                 override fun onReadyForSpeech(params: Bundle?) {
+                    if (isDestroyed || !sessionActive || suppressCallbacks) return
                     consecutiveErrors = 0
                     isListening = true
                     onListeningChanged(true)
+                    if (pendingStopAfterReady) {
+                        pendingStopAfterReady = false
+                        recognizer?.stopListening()
+                    }
                 }
 
                 override fun onBeginningOfSpeech() {}
@@ -68,11 +78,13 @@ class VoiceController(
                 override fun onBufferReceived(buffer: ByteArray?) {}
 
                 override fun onEndOfSpeech() {
+                    if (isDestroyed || !sessionActive || suppressCallbacks) return
                     isListening = false
                     onListeningChanged(false)
                 }
 
                 override fun onPartialResults(partialResults: Bundle?) {
+                    if (isDestroyed || !sessionActive || suppressCallbacks) return
                     val partial = partialResults
                         ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                         ?.firstOrNull()
@@ -82,6 +94,9 @@ class VoiceController(
                 }
 
                 override fun onResults(results: Bundle?) {
+                    if (isDestroyed || !sessionActive || suppressCallbacks) return
+                    sessionActive = false
+                    pendingStopAfterReady = false
                     consecutiveErrors = 0
                     isListening = false
                     onListeningChanged(false)
@@ -101,6 +116,9 @@ class VoiceController(
                 }
 
                 override fun onError(error: Int) {
+                    if (isDestroyed || !sessionActive || suppressCallbacks) return
+                    sessionActive = false
+                    pendingStopAfterReady = false
                     isListening = false
                     onListeningChanged(false)
 
@@ -120,7 +138,7 @@ class VoiceController(
                         }
 
                         SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> {
-                            recognizer?.cancel()
+                            cancelRecognizerQuietly()
                             handleRetryableError(strings.speechServiceBusy)
                         }
 
@@ -164,30 +182,81 @@ class VoiceController(
         if (this.language == language) return
         this.language = language
 
-        mainHandler.post {
-            if (isDestroyed) return@post
-            if (isListening) {
-                recognizer?.cancel()
-                isListening = false
-                onListeningChanged(false)
-                scheduleHandsFreeRestart(delayMs = 400L)
+        if (sessionActive) {
+            cancelSessionInternal()
+            scheduleHandsFreeRestart(delayMs = 400L)
+        }
+    }
+
+    // --- Tippen & Halten (SPRECHEN) ---
+    fun onSpeakPressed() {
+        if (isDestroyed) return
+        val nowMs = SystemClock.elapsedRealtime()
+        if (isHandsFreeActive) {
+            isHandsFreeActive = false
+            pausedByLifecycle = false
+            consecutiveErrors = 0
+            mainHandler.removeCallbacks(restartRunnable)
+            onHandsFreeStopped()
+            if (sessionActive) {
+                cancelSessionInternal()
+            }
+            pttGesture.onPress(nowMs, sessionActive = false)
+            startInternal()
+            return
+        }
+
+        when (pttGesture.onPress(nowMs, sessionActive = sessionActive)) {
+            PttGesture.PressAction.START -> {
+                mainHandler.removeCallbacks(restartRunnable)
+                consecutiveErrors = 0
+                startInternal()
+            }
+
+            PttGesture.PressAction.CANCEL -> {
+                cancelSessionInternal()
             }
         }
     }
 
-    // --- Push-to-Talk ---
-    fun startPushToTalk() {
+    fun onSpeakReleased() {
         if (isDestroyed) return
-        mainHandler.removeCallbacks(restartRunnable)
-        consecutiveErrors = 0
-        startInternal()
+        if (pttGesture.onRelease(SystemClock.elapsedRealtime()) == PttGesture.ReleaseAction.STOP) {
+            stopCurrentSession()
+        }
     }
 
-    fun stopPushToTalk() {
+    private fun stopCurrentSession() {
+        if (!sessionActive) return
+        if (!isListening) {
+            pendingStopAfterReady = true
+            return
+        }
         mainHandler.post {
-            if (!isDestroyed && isListening) {
+            if (!isDestroyed && sessionActive && isListening) {
                 recognizer?.stopListening()
             }
+        }
+    }
+
+    private fun cancelSessionInternal() {
+        sessionActive = false
+        pendingStopAfterReady = false
+        isListening = false
+        onListeningChanged(false)
+        mainHandler.post {
+            if (!isDestroyed) {
+                cancelRecognizerQuietly()
+            }
+        }
+    }
+
+    private fun cancelRecognizerQuietly() {
+        suppressCallbacks = true
+        try {
+            recognizer?.cancel()
+        } finally {
+            suppressCallbacks = false
         }
     }
 
@@ -201,15 +270,10 @@ class VoiceController(
         consecutiveErrors = 0
         mainHandler.removeCallbacks(restartRunnable)
 
-        mainHandler.post {
-            if (isDestroyed) return@post
-            if (enabled) {
-                startInternal()
-            } else if (isListening) {
-                recognizer?.cancel()
-                isListening = false
-                onListeningChanged(false)
-            }
+        if (enabled) {
+            startInternal()
+        } else if (sessionActive) {
+            cancelSessionInternal()
         }
     }
 
@@ -219,12 +283,8 @@ class VoiceController(
         if (isHandsFreeActive) {
             pausedByLifecycle = true
         }
-        mainHandler.post {
-            if (!isDestroyed && isListening) {
-                recognizer?.cancel()
-                isListening = false
-                onListeningChanged(false)
-            }
+        if (!isDestroyed && sessionActive) {
+            cancelSessionInternal()
         }
     }
 
@@ -237,10 +297,17 @@ class VoiceController(
     }
 
     private fun startInternal() {
+        if (isDestroyed) return
+        sessionActive = true
+        pendingStopAfterReady = false
         mainHandler.post {
-            if (isDestroyed) return@post
+            if (isDestroyed || !sessionActive) return@post
             if (recognizer == null) initRecognizer()
-            if (recognizer == null) return@post
+            if (recognizer == null) {
+                sessionActive = false
+                pendingStopAfterReady = false
+                return@post
+            }
 
             val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(
@@ -257,6 +324,10 @@ class VoiceController(
             try {
                 recognizer?.startListening(intent)
             } catch (_: Exception) {
+                sessionActive = false
+                pendingStopAfterReady = false
+                isListening = false
+                onListeningChanged(false)
                 onError(strings.speechStartFailed)
             }
         }
@@ -270,6 +341,9 @@ class VoiceController(
 
     fun destroy() {
         isDestroyed = true
+        sessionActive = false
+        pendingStopAfterReady = false
+        isListening = false
         isHandsFreeActive = false
         pausedByLifecycle = false
         mainHandler.removeCallbacks(restartRunnable)
