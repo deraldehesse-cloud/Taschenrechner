@@ -77,7 +77,12 @@ class CalculatorEngine {
             return CalcResult(trimmed, "Ungültige Eingabe", isError = true)
         }
 
-        val voicePreNormalized = if (isVoice) normalizeGermanNumbers(trimmed) else trimmed
+        val cleaned = if (isVoice) {
+            VOICE_TRAILING_EQUALS.replace(trimmed, "").trim().ifBlank { trimmed }
+        } else {
+            trimmed
+        }
+        val voicePreNormalized = if (isVoice) normalizeGermanNumbers(cleaned) else cleaned
 
         // 1. Einheiten-Umrechnung direkt prüfen (z. B. "3,5 Zoll in Millimeter")
         UnitConverter.tryConvert(voicePreNormalized)?.let { conv ->
@@ -263,11 +268,21 @@ class CalculatorEngine {
             text = VOICE_FUNCTION_ARTICLE.replace(text, "")
             // Bezugswörter hinter Funktionen: "quersumme daraus", "wurzel davon" → Funktion von ans
             text = VOICE_FUNCTION_REF.replace(text) { m -> "${m.groupValues[1]} von ans" }
+            // Bezugswörter für Quadrat/Kubik vor "daraus"/"davon"-Ersetzung
+            text = VOICE_POWER_REF.replace(text) { m ->
+                if (m.groupValues[1] == "kubik") "ans ^ 3" else "ans ^ 2"
+            }
             text = text
                 .replace(Regex("""\bund das\b"""), "ans")
                 .replace(Regex("""\bdas ergebnis\b"""), "ans")
                 .replace(wordRegex("daraus"), "ans")
                 .replace(Regex("""\bdavon\b"""), "ans *")
+                .replace(wordRegex("zum quadrat"), " ^ 2 ")
+                .replace(wordRegex("quadrat"), " ^ 2 ")
+                .replace(wordRegex("zum kubik"), " ^ 3 ")
+                .replace(wordRegex("kubik"), " ^ 3 ")
+                .replace("²", " ^ 2 ")
+                .replace("³", " ^ 3 ")
                 .replace(Regex("""\bmehrwertsteuer\b"""), "")
                 .replace(Regex("""\bgrad\b"""), "")
                 .trim()
@@ -428,6 +443,15 @@ class CalculatorEngine {
         private val DIV_COLON = Regex("""(\d|\))\s*:\s*(?=[\d(])""")
         // Tausenderpunkte: 1.000 / 12.500 / 1.000.000 — keine angrenzende Extra-Ziffer
         private val THOUSAND_DOTS = Regex("""(?<!\d)\d{1,3}(?:\.\d{3})+(?!\d)""")
+
+        // Abschließendes "=", "?", "gleich", "ist gleich" (auch mehrfach) bei Sprache
+        private val VOICE_TRAILING_EQUALS = Regex(
+            """(?:\s*(?:[?=]|(?<![\p{L}\p{N}_])(?:ist\s+)?gleich))+\s*$""",
+            RegexOption.IGNORE_CASE
+        )
+        private val VOICE_POWER_REF = Regex(
+            """(?<![\p{L}\p{N}_])(?:und\s+)?(?:(?:das|die|der)\s+)?(quadrat|kubik)\s+(?:daraus|davon)(?![\p{L}\p{N}_])"""
+        )
 
         private val VOICE_FILLER_PHRASES = listOf(
             "was ergibt",

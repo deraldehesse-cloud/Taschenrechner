@@ -4,14 +4,24 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.mandatorySystemGestures
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -33,6 +43,16 @@ import de.voicecalc.ui.model.CalculatorUiState
 import de.voicecalc.ui.model.HistoryEntry
 import de.voicecalc.ui.theme.RetroColors
 
+private const val VOICE_ROW_DP = 52f
+private const val DIGIT_ROW_DP = 48f
+private const val NOMINAL_GAP_DP = 8f
+
+private fun modeRowHeightsDp(mode: CalcMode): List<Float> = when (mode) {
+    CalcMode.STD, CalcMode.UNIT, CalcMode.VAR -> listOf(40f)
+    CalcMode.SCI -> listOf(36f, 36f)
+    CalcMode.PROG -> listOf(36f, 34f)
+}
+
 @Composable
 fun CalculatorScreen(
     state: CalculatorUiState,
@@ -53,14 +73,17 @@ fun CalculatorScreen(
     onPttEnd: () -> Unit,
     updateIndicator: (@Composable () -> Unit)? = null
 ) {
+    val safeInsets = WindowInsets.systemBars
+        .union(WindowInsets.displayCutout)
+        .union(WindowInsets.mandatorySystemGestures.only(WindowInsetsSides.Bottom))
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(RetroColors.Chassis)
-            .statusBarsPadding()
-            .navigationBarsPadding()
+            .windowInsetsPadding(safeInsets)
             .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.spacedBy(NOMINAL_GAP_DP.dp)
     ) {
         // 1. Modus-Leiste + Hands-Free-Schalter mit Status-LED
         Row(
@@ -128,49 +151,163 @@ fun CalculatorScreen(
             }
         }
 
-        // 2. Großes Voice-First LCD + Verlauf (~45 % Höhe)
-        RetroLcdDisplay(
-            state = state,
-            onHistoryClick = onHistoryClick,
-            onClearHistory = onClearAll,
-            modifier = Modifier.weight(1f)
-        )
+        // 2.–5. Adaptives Layout für LCD + Tastenblock
+        val modeRows = modeRowHeightsDp(state.mode)
+        val allRowHeights = listOf(VOICE_ROW_DP) + modeRows + List(4) { DIGIT_ROW_DP }
+        val nominalKeypadDp = allRowHeights.sum() + (allRowHeights.size - 1) * NOMINAL_GAP_DP
 
+        BoxWithConstraints(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+        ) {
+            val isSideBySide = maxWidth >= 480.dp && maxWidth > maxHeight && maxHeight < 480.dp
+            if (isSideBySide) {
+                val keypadHeight = minOf(nominalKeypadDp, maxHeight.value).coerceAtLeast(0f)
+                Row(
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalArrangement = Arrangement.spacedBy(NOMINAL_GAP_DP.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    RetroLcdDisplay(
+                        state = state,
+                        onHistoryClick = onHistoryClick,
+                        onClearHistory = onClearAll,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                    )
+                    KeypadBlock(
+                        state = state,
+                        keypadHeightDp = keypadHeight,
+                        nominalKeypadDp = nominalKeypadDp,
+                        modeRows = modeRows,
+                        onKeyInput = onKeyInput,
+                        onToggleFraction = onToggleFraction,
+                        onConvertBaseShortcut = onConvertBaseShortcut,
+                        onConvertUnitShortcut = onConvertUnitShortcut,
+                        onStoreVariable = onStoreVariable,
+                        onClear = onClear,
+                        onClearAll = onClearAll,
+                        onBackspace = onBackspace,
+                        onEvaluate = onEvaluate,
+                        onUseAns = onUseAns,
+                        onPttStart = onPttStart,
+                        onPttEnd = onPttEnd,
+                        modifier = Modifier.weight(1.3f)
+                    )
+                }
+            } else {
+                val availableForKeypad = (maxHeight.value - NOMINAL_GAP_DP).coerceAtLeast(0f)
+                val keypadHeight = keypadHeightDp(availableForKeypad, nominalKeypadDp)
+                Column(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.spacedBy(NOMINAL_GAP_DP.dp)
+                ) {
+                    RetroLcdDisplay(
+                        state = state,
+                        onHistoryClick = onHistoryClick,
+                        onClearHistory = onClearAll,
+                        modifier = Modifier.weight(1f)
+                    )
+                    KeypadBlock(
+                        state = state,
+                        keypadHeightDp = keypadHeight,
+                        nominalKeypadDp = nominalKeypadDp,
+                        modeRows = modeRows,
+                        onKeyInput = onKeyInput,
+                        onToggleFraction = onToggleFraction,
+                        onConvertBaseShortcut = onConvertBaseShortcut,
+                        onConvertUnitShortcut = onConvertUnitShortcut,
+                        onStoreVariable = onStoreVariable,
+                        onClear = onClear,
+                        onClearAll = onClearAll,
+                        onBackspace = onBackspace,
+                        onEvaluate = onEvaluate,
+                        onUseAns = onUseAns,
+                        onPttStart = onPttStart,
+                        onPttEnd = onPttEnd,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun KeypadBlock(
+    state: CalculatorUiState,
+    keypadHeightDp: Float,
+    nominalKeypadDp: Float,
+    modeRows: List<Float>,
+    onKeyInput: (String) -> Unit,
+    onToggleFraction: () -> Unit,
+    onConvertBaseShortcut: (String) -> Unit,
+    onConvertUnitShortcut: (String) -> Unit,
+    onStoreVariable: () -> Unit,
+    onClear: () -> Unit,
+    onClearAll: () -> Unit,
+    onBackspace: () -> Unit,
+    onEvaluate: () -> Unit,
+    onUseAns: () -> Unit,
+    onPttStart: () -> Unit,
+    onPttEnd: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val scale = if (nominalKeypadDp > 0f) (keypadHeightDp / nominalKeypadDp).coerceIn(0f, 1f) else 1f
+    val fontScale = scale.coerceAtLeast(0.6f)
+    val rowGap = (NOMINAL_GAP_DP * scale).dp
+    val keyGap = (6f * scale).dp
+
+    Column(
+        modifier = modifier.height(keypadHeightDp.dp),
+        verticalArrangement = Arrangement.spacedBy(rowGap)
+    ) {
         // 3. Zentrale Voice- & Schnell-Leiste
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(VOICE_ROW_DP),
+            horizontalArrangement = Arrangement.spacedBy(keyGap)
         ) {
             PushToTalkKey(
                 isListening = state.isListening,
                 onPressStart = onPttStart,
                 onPressEnd = onPttEnd,
-                modifier = Modifier.weight(2.4f)
+                modifier = Modifier
+                    .weight(2.4f)
+                    .fillMaxHeight(),
+                scale = scale
             )
             RetroKey(
                 label = "ANS",
                 onClick = onUseAns,
-                modifier = Modifier.weight(0.9f),
+                modifier = Modifier
+                    .weight(0.9f)
+                    .fillMaxHeight(),
                 containerColor = RetroColors.KeyFunction,
-                height = 52.dp,
-                fontSize = 13.sp
+                fontSize = (13f * fontScale).sp
             )
             RetroKey(
                 label = "Zurück",
                 onClick = onBackspace,
-                modifier = Modifier.weight(0.8f),
+                modifier = Modifier
+                    .weight(0.8f)
+                    .fillMaxHeight(),
                 containerColor = RetroColors.KeyFunction,
-                height = 52.dp,
                 icon = Icons.AutoMirrored.Rounded.Backspace,
+                iconSize = (20f * scale).dp,
                 contentDescription = "Letztes Zeichen löschen"
             )
             RetroKey(
                 label = "AC",
                 onClick = onClear,
-                modifier = Modifier.weight(0.9f),
+                modifier = Modifier
+                    .weight(0.9f)
+                    .fillMaxHeight(),
                 containerColor = RetroColors.KeyClear,
-                height = 52.dp,
-                fontSize = 15.sp,
+                fontSize = (15f * fontScale).sp,
                 onLongClick = onClearAll
             )
         }
@@ -178,6 +315,9 @@ fun CalculatorScreen(
         // 4. Kontextabhängige Modus-Funktionsreihe(n)
         ModeFunctionKeys(
             mode = state.mode,
+            modeRows = modeRows,
+            scale = scale,
+            fontScale = fontScale,
             isFractionView = state.isFractionView,
             onKeyInput = onKeyInput,
             onToggleFraction = onToggleFraction,
@@ -196,8 +336,10 @@ fun CalculatorScreen(
 
         rows.forEach { row ->
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(DIGIT_ROW_DP),
+                horizontalArrangement = Arrangement.spacedBy(keyGap)
             ) {
                 row.forEach { label ->
                     val isEquals = label == "="
@@ -205,15 +347,16 @@ fun CalculatorScreen(
                     RetroKey(
                         label = label,
                         onClick = { if (isEquals) onEvaluate() else onKeyInput(label) },
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight(),
                         containerColor = when {
                             isEquals -> RetroColors.KeyEquals
                             isOp -> RetroColors.KeyFunction
                             else -> RetroColors.KeyDigit
                         },
                         contentColor = if (isEquals) Color.Black else Color.White,
-                        height = 48.dp,
-                        fontSize = 20.sp
+                        fontSize = (20f * fontScale).sp
                     )
                 }
             }
@@ -222,8 +365,11 @@ fun CalculatorScreen(
 }
 
 @Composable
-private fun ModeFunctionKeys(
+private fun ColumnScope.ModeFunctionKeys(
     mode: CalcMode,
+    modeRows: List<Float>,
+    scale: Float,
+    fontScale: Float,
     isFractionView: Boolean,
     onKeyInput: (String) -> Unit,
     onToggleFraction: () -> Unit,
@@ -231,93 +377,101 @@ private fun ModeFunctionKeys(
     onConvertUnitShortcut: (String) -> Unit,
     onStoreVariable: () -> Unit
 ) {
+    val gap6 = (6f * scale).dp
+    val gap5 = (5f * scale).dp
+
     when (mode) {
         CalcMode.STD -> {
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(modeRows[0]),
+                horizontalArrangement = Arrangement.spacedBy(gap6)
             ) {
-                RetroKey("(", { onKeyInput("(") }, Modifier.weight(1f), RetroColors.KeyFunction, height = 40.dp, fontSize = 14.sp)
-                RetroKey(")", { onKeyInput(")") }, Modifier.weight(1f), RetroColors.KeyFunction, height = 40.dp, fontSize = 14.sp)
-                RetroKey("%", { onKeyInput("%") }, Modifier.weight(1f), RetroColors.KeyFunction, height = 40.dp, fontSize = 14.sp)
+                RetroKey("(", { onKeyInput("(") }, Modifier.weight(1f).fillMaxHeight(), RetroColors.KeyFunction, fontSize = (14f * fontScale).sp)
+                RetroKey(")", { onKeyInput(")") }, Modifier.weight(1f).fillMaxHeight(), RetroColors.KeyFunction, fontSize = (14f * fontScale).sp)
+                RetroKey("%", { onKeyInput("%") }, Modifier.weight(1f).fillMaxHeight(), RetroColors.KeyFunction, fontSize = (14f * fontScale).sp)
                 RetroKey(
                     label = if (isFractionView) "DEC" else "a/b",
                     onClick = onToggleFraction,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
                     containerColor = if (isFractionView) RetroColors.KeyActiveToggle else RetroColors.KeyFunction,
-                    height = 40.dp,
-                    fontSize = 13.sp
+                    fontSize = (13f * fontScale).sp
                 )
-                RetroKey("+19%", { onKeyInput("+19%") }, Modifier.weight(1f), RetroColors.KeyFunction, height = 40.dp, fontSize = 12.sp)
+                RetroKey("+19%", { onKeyInput("+19%") }, Modifier.weight(1f).fillMaxHeight(), RetroColors.KeyFunction, fontSize = (12f * fontScale).sp)
             }
         }
 
         CalcMode.SCI -> {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    listOf("sin(", "cos(", "tan(", "√(", "^").forEach { key ->
-                        RetroKey(key, { onKeyInput(key) }, Modifier.weight(1f), RetroColors.KeyFunction, height = 36.dp, fontSize = 13.sp)
-                    }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(modeRows[0]),
+                horizontalArrangement = Arrangement.spacedBy(gap6)
+            ) {
+                listOf("sin(", "cos(", "tan(", "√(", "^").forEach { key ->
+                    RetroKey(key, { onKeyInput(key) }, Modifier.weight(1f).fillMaxHeight(), RetroColors.KeyFunction, fontSize = (13f * fontScale).sp)
                 }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    listOf("log(", "ln(", "π", "(", ")").forEach { key ->
-                        RetroKey(key, { onKeyInput(key) }, Modifier.weight(1f), RetroColors.KeyFunction, height = 36.dp, fontSize = 13.sp)
-                    }
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(modeRows[1]),
+                horizontalArrangement = Arrangement.spacedBy(gap6)
+            ) {
+                listOf("log(", "ln(", "π", "(", ")").forEach { key ->
+                    RetroKey(key, { onKeyInput(key) }, Modifier.weight(1f).fillMaxHeight(), RetroColors.KeyFunction, fontSize = (13f * fontScale).sp)
                 }
             }
         }
 
         CalcMode.PROG -> {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    RetroKey("HEX", { onConvertBaseShortcut("HEX") }, Modifier.weight(1f), RetroColors.KeyFunction, height = 36.dp, fontSize = 12.sp)
-                    RetroKey("BIN", { onConvertBaseShortcut("BIN") }, Modifier.weight(1f), RetroColors.KeyFunction, height = 36.dp, fontSize = 12.sp)
-                    RetroKey("AND", { onKeyInput(" & ") }, Modifier.weight(1f), RetroColors.KeyFunction, height = 36.dp, fontSize = 11.sp)
-                    RetroKey("OR", { onKeyInput(" | ") }, Modifier.weight(1f), RetroColors.KeyFunction, height = 36.dp, fontSize = 11.sp)
-                    RetroKey("XOR", { onKeyInput(" xor ") }, Modifier.weight(1f), RetroColors.KeyFunction, height = 36.dp, fontSize = 11.sp)
-                    RetroKey("<<", { onKeyInput(" << ") }, Modifier.weight(0.9f), RetroColors.KeyFunction, height = 36.dp, fontSize = 12.sp)
-                    RetroKey(">>", { onKeyInput(" >> ") }, Modifier.weight(0.9f), RetroColors.KeyFunction, height = 36.dp, fontSize = 12.sp)
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    listOf("0x", "0b", "A", "B", "C", "D", "E", "F").forEach { hexKey ->
-                        RetroKey(
-                            label = hexKey,
-                            onClick = { onKeyInput(hexKey) },
-                            modifier = Modifier.weight(1f),
-                            containerColor = RetroColors.KeyDigit,
-                            height = 34.dp,
-                            fontSize = 12.sp
-                        )
-                    }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(modeRows[0]),
+                horizontalArrangement = Arrangement.spacedBy(gap5)
+            ) {
+                RetroKey("HEX", { onConvertBaseShortcut("HEX") }, Modifier.weight(1f).fillMaxHeight(), RetroColors.KeyFunction, fontSize = (12f * fontScale).sp)
+                RetroKey("BIN", { onConvertBaseShortcut("BIN") }, Modifier.weight(1f).fillMaxHeight(), RetroColors.KeyFunction, fontSize = (12f * fontScale).sp)
+                RetroKey("AND", { onKeyInput(" & ") }, Modifier.weight(1f).fillMaxHeight(), RetroColors.KeyFunction, fontSize = (11f * fontScale).sp)
+                RetroKey("OR", { onKeyInput(" | ") }, Modifier.weight(1f).fillMaxHeight(), RetroColors.KeyFunction, fontSize = (11f * fontScale).sp)
+                RetroKey("XOR", { onKeyInput(" xor ") }, Modifier.weight(1f).fillMaxHeight(), RetroColors.KeyFunction, fontSize = (11f * fontScale).sp)
+                RetroKey("<<", { onKeyInput(" << ") }, Modifier.weight(0.9f).fillMaxHeight(), RetroColors.KeyFunction, fontSize = (12f * fontScale).sp)
+                RetroKey(">>", { onKeyInput(" >> ") }, Modifier.weight(0.9f).fillMaxHeight(), RetroColors.KeyFunction, fontSize = (12f * fontScale).sp)
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(modeRows[1]),
+                horizontalArrangement = Arrangement.spacedBy(gap5)
+            ) {
+                listOf("0x", "0b", "A", "B", "C", "D", "E", "F").forEach { hexKey ->
+                    RetroKey(
+                        label = hexKey,
+                        onClick = { onKeyInput(hexKey) },
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                        containerColor = RetroColors.KeyDigit,
+                        fontSize = (12f * fontScale).sp
+                    )
                 }
             }
         }
 
         CalcMode.UNIT -> {
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(modeRows[0]),
+                horizontalArrangement = Arrangement.spacedBy(gap5)
             ) {
                 listOf("mm→in", "in→mm", "°C→°F", "kg→lb", "GB→MB").forEach { pair ->
                     RetroKey(
                         label = pair,
                         onClick = { onConvertUnitShortcut(pair) },
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
                         containerColor = RetroColors.KeyFunction,
-                        height = 40.dp,
-                        fontSize = 11.sp
+                        fontSize = (11f * fontScale).sp
                     )
                 }
             }
@@ -325,14 +479,16 @@ private fun ModeFunctionKeys(
 
         CalcMode.VAR -> {
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(modeRows[0]),
+                horizontalArrangement = Arrangement.spacedBy(gap6)
             ) {
-                RetroKey("x", { onKeyInput("x") }, Modifier.weight(1f), RetroColors.KeyFunction, height = 40.dp, fontSize = 15.sp)
-                RetroKey("y", { onKeyInput("y") }, Modifier.weight(1f), RetroColors.KeyFunction, height = 40.dp, fontSize = 15.sp)
-                RetroKey("z", { onKeyInput("z") }, Modifier.weight(1f), RetroColors.KeyFunction, height = 40.dp, fontSize = 15.sp)
-                RetroKey("=", { onKeyInput(" = ") }, Modifier.weight(1f), RetroColors.KeyFunction, height = 40.dp, fontSize = 15.sp)
-                RetroKey("STO", onStoreVariable, Modifier.weight(1f), RetroColors.KeyPttIdle, height = 40.dp, fontSize = 13.sp)
+                RetroKey("x", { onKeyInput("x") }, Modifier.weight(1f).fillMaxHeight(), RetroColors.KeyFunction, fontSize = (15f * fontScale).sp)
+                RetroKey("y", { onKeyInput("y") }, Modifier.weight(1f).fillMaxHeight(), RetroColors.KeyFunction, fontSize = (15f * fontScale).sp)
+                RetroKey("z", { onKeyInput("z") }, Modifier.weight(1f).fillMaxHeight(), RetroColors.KeyFunction, fontSize = (15f * fontScale).sp)
+                RetroKey("=", { onKeyInput(" = ") }, Modifier.weight(1f).fillMaxHeight(), RetroColors.KeyFunction, fontSize = (15f * fontScale).sp)
+                RetroKey("STO", onStoreVariable, Modifier.weight(1f).fillMaxHeight(), RetroColors.KeyPttIdle, fontSize = (13f * fontScale).sp)
             }
         }
     }

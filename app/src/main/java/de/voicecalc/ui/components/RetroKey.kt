@@ -9,7 +9,6 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -44,9 +43,9 @@ fun RetroKey(
     modifier: Modifier = Modifier,
     containerColor: Color = RetroColors.KeyDigit,
     contentColor: Color = Color.White,
-    height: Dp = 48.dp,
     fontSize: TextUnit = 18.sp,
     icon: ImageVector? = null,
+    iconSize: Dp = 20.dp,
     contentDescription: String? = null,
     onLongClick: (() -> Unit)? = null
 ) {
@@ -73,7 +72,6 @@ fun RetroKey(
 
     Box(
         modifier = modifier
-            .height(height)
             .clip(shape)
             .background(containerColor)
             .border(1.dp, Color.White.copy(alpha = 0.08f), shape)
@@ -85,7 +83,7 @@ fun RetroKey(
                 imageVector = icon,
                 contentDescription = contentDescription ?: label,
                 tint = contentColor,
-                modifier = Modifier.size(20.dp)
+                modifier = Modifier.size(iconSize)
             )
         } else {
             Text(
@@ -104,18 +102,19 @@ fun PushToTalkKey(
     isListening: Boolean,
     onPressStart: () -> Unit,
     onPressEnd: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    scale: Float = 1f
 ) {
     val haptic = LocalHapticFeedback.current
     val currentOnStart by rememberUpdatedState(onPressStart)
     val currentOnEnd by rememberUpdatedState(onPressEnd)
 
+    val fontScale = scale.coerceAtLeast(0.6f)
     val shape = RoundedCornerShape(10.dp)
     val bgColor = if (isListening) RetroColors.KeyPttActive else RetroColors.KeyPttIdle
 
     Box(
         modifier = modifier
-            .height(52.dp)
             .clip(shape)
             .background(bgColor)
             .border(1.dp, Color.White.copy(alpha = 0.14f), shape)
@@ -133,20 +132,20 @@ fun PushToTalkKey(
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy((6f * scale).dp)
         ) {
             Icon(
                 imageVector = if (isListening) Icons.Rounded.GraphicEq else Icons.Rounded.Mic,
                 contentDescription = if (isListening) "Sprachaufnahme aktiv" else "Halten zum Sprechen",
                 tint = Color.White,
-                modifier = Modifier.size(18.dp)
+                modifier = Modifier.size((18f * scale).dp)
             )
             Text(
                 text = if (isListening) "HÖRE ZU…" else "SPRECHEN",
                 color = Color.White,
-                fontSize = 12.sp,
+                fontSize = (12f * fontScale).sp,
                 fontWeight = FontWeight.Bold,
-                letterSpacing = 0.6.sp,
+                letterSpacing = (0.6f * fontScale).sp,
                 maxLines = 1,
                 softWrap = false,
                 overflow = TextOverflow.Ellipsis

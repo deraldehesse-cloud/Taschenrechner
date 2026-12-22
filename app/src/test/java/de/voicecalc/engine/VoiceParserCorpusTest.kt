@@ -115,7 +115,26 @@ class VoiceParserCorpusTest {
         Case("wurzel von 81", CalcMode.SCI, 9.0),
         Case("der Logarithmus davon", CalcMode.SCI, 3.0, setup = ans(1000.0)),
         Case("daraus mal 2", CalcMode.STD, 20.0, setup = ans(10.0)),
-        Case("davon 20 Prozent", CalcMode.STD, 40.0, setup = ans(200.0))
+        Case("davon 20 Prozent", CalcMode.STD, 40.0, setup = ans(200.0)),
+
+        // Trailing =/gleich und Quadrat/Kubik/²
+        Case("7 hoch 2 =", CalcMode.STD, 49.0),
+        Case("7 hoch 2=", CalcMode.STD, 49.0),
+        Case("sieben Quadrat ist gleich", CalcMode.STD, 49.0),
+        Case("sieben Quadrat", CalcMode.STD, 49.0),
+        Case("5 mal 5 gleich", CalcMode.STD, 25.0),
+        Case("5 mal 5 ist gleich =", CalcMode.STD, 25.0),
+        Case("5 zum Quadrat", CalcMode.STD, 25.0),
+        Case("3 kubik", CalcMode.STD, 27.0),
+        Case("7²", CalcMode.STD, 49.0),
+        Case("2 plus 3 quadrat", CalcMode.STD, 11.0),
+        Case("das Quadrat daraus", CalcMode.STD, 36.0, setup = ans(6.0)),
+        Case("ans quadrat", CalcMode.STD, 36.0, setup = ans(6.0)),
+        Case("das Quadrat davon", CalcMode.STD, 36.0, setup = ans(6.0)),
+        Case("Quadratwurzel aus 16 ist gleich", CalcMode.SCI, 4.0),
+        Case("setze x gleich 5", CalcMode.VAR, 5.0),
+        Case("x = 5", CalcMode.VAR, 5.0),
+        Case("setze x gleich 5 ist gleich", CalcMode.VAR, 5.0)
     )
 
     private fun ans(value: Double): (CalculatorEngine) -> Unit =
@@ -156,5 +175,23 @@ class VoiceParserCorpusTest {
             picked.result.numericValue!!,
             1e-6
         )
+    }
+
+    @Test
+    fun `setze x gleich 5 speichert variable x`() {
+        val engine = CalculatorEngine()
+        val assign = engine.evaluate("setze x gleich 5", CalcMode.VAR, isVoice = true)
+        assertFalse(
+            "Zuweisung fehlgeschlagen: resultText=\"${assign.resultText}\"",
+            assign.isError
+        )
+        assertEquals(5.0, assign.numericValue!!, 1e-6)
+
+        val followUp = engine.evaluate("x plus 1", CalcMode.VAR, isVoice = true)
+        assertFalse(
+            "Folgerechnung fehlgeschlagen: resultText=\"${followUp.resultText}\"",
+            followUp.isError
+        )
+        assertEquals(6.0, followUp.numericValue!!, 1e-6)
     }
 }
