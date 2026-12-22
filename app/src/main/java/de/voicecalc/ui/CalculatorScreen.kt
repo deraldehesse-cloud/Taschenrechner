@@ -32,6 +32,10 @@ import androidx.compose.material.icons.automirrored.rounded.Backspace
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -47,6 +51,7 @@ import androidx.compose.ui.unit.sp
 import de.voicecalc.ui.components.PushToTalkKey
 import de.voicecalc.ui.components.RetroKey
 import de.voicecalc.ui.components.RetroLcdDisplay
+import de.voicecalc.ui.model.AngleMode
 import de.voicecalc.ui.model.AppLanguage
 import de.voicecalc.ui.model.CalcMode
 import de.voicecalc.ui.model.CalculatorUiState
@@ -68,6 +73,7 @@ fun CalculatorScreen(
     state: CalculatorUiState,
     onModeSelect: (CalcMode) -> Unit,
     onToggleLanguage: () -> Unit,
+    onToggleAngleMode: () -> Unit,
     onToggleHandsFree: () -> Unit,
     onKeyInput: (String) -> Unit,
     onToggleFraction: () -> Unit,
@@ -85,6 +91,7 @@ fun CalculatorScreen(
     updateIndicator: (@Composable () -> Unit)? = null
 ) {
     val strings = LocalUiStrings.current
+    var sciSecondActive by rememberSaveable { mutableStateOf(false) }
     val safeInsets = WindowInsets.systemBars
         .union(WindowInsets.displayCutout)
         .union(WindowInsets.mandatorySystemGestures.only(WindowInsetsSides.Bottom))
@@ -235,6 +242,9 @@ fun CalculatorScreen(
                                 keypadHeightDp = keypadHeight,
                                 nominalKeypadDp = nominalKeypadDp,
                                 modeRows = modeRows,
+                                sciSecondActive = sciSecondActive,
+                                onToggleSciSecond = { sciSecondActive = !sciSecondActive },
+                                onToggleAngleMode = onToggleAngleMode,
                                 onKeyInput = onKeyInput,
                                 onToggleFraction = onToggleFraction,
                                 onConvertBaseShortcut = onConvertBaseShortcut,
@@ -283,6 +293,9 @@ fun CalculatorScreen(
                             keypadHeightDp = keypadHeight,
                             nominalKeypadDp = nominalKeypadDp,
                             modeRows = modeRows,
+                            sciSecondActive = sciSecondActive,
+                            onToggleSciSecond = { sciSecondActive = !sciSecondActive },
+                            onToggleAngleMode = onToggleAngleMode,
                             onKeyInput = onKeyInput,
                             onToggleFraction = onToggleFraction,
                             onConvertBaseShortcut = onConvertBaseShortcut,
@@ -310,6 +323,9 @@ private fun KeypadBlock(
     keypadHeightDp: Float,
     nominalKeypadDp: Float,
     modeRows: List<Float>,
+    sciSecondActive: Boolean,
+    onToggleSciSecond: () -> Unit,
+    onToggleAngleMode: () -> Unit,
     onKeyInput: (String) -> Unit,
     onToggleFraction: () -> Unit,
     onConvertBaseShortcut: (String) -> Unit,
@@ -389,6 +405,10 @@ private fun KeypadBlock(
             scale = scale,
             fontScale = fontScale,
             isFractionView = state.isFractionView,
+            angleMode = state.angleMode,
+            sciSecondActive = sciSecondActive,
+            onToggleSciSecond = onToggleSciSecond,
+            onToggleAngleMode = onToggleAngleMode,
             onKeyInput = onKeyInput,
             onToggleFraction = onToggleFraction,
             onConvertBaseShortcut = onConvertBaseShortcut,
@@ -442,12 +462,17 @@ private fun ColumnScope.ModeFunctionKeys(
     scale: Float,
     fontScale: Float,
     isFractionView: Boolean,
+    angleMode: AngleMode,
+    sciSecondActive: Boolean,
+    onToggleSciSecond: () -> Unit,
+    onToggleAngleMode: () -> Unit,
     onKeyInput: (String) -> Unit,
     onToggleFraction: () -> Unit,
     onConvertBaseShortcut: (String) -> Unit,
     onConvertUnitShortcut: (String) -> Unit,
     onStoreVariable: () -> Unit
 ) {
+    val strings = LocalUiStrings.current
     val gap6 = (6f * scale).dp
     val gap5 = (5f * scale).dp
 
@@ -474,24 +499,62 @@ private fun ColumnScope.ModeFunctionKeys(
         }
 
         CalcMode.SCI -> {
+            val sciRows = sciFunctionRows(sciSecondActive)
+            val sciFontSize = (12f * fontScale).sp
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(modeRows[0]),
-                horizontalArrangement = Arrangement.spacedBy(gap6)
+                horizontalArrangement = Arrangement.spacedBy(gap5)
             ) {
-                listOf("sin(", "cos(", "tan(", "√(", "^").forEach { key ->
-                    RetroKey(key, { onKeyInput(key) }, Modifier.weight(1f).fillMaxHeight(), RetroColors.KeyFunction, fontSize = (13f * fontScale).sp)
+                RetroKey(
+                    label = "2nd",
+                    onClick = onToggleSciSecond,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .semantics { contentDescription = strings.secondFunctions },
+                    containerColor = if (sciSecondActive) RetroColors.KeyActiveToggle else RetroColors.KeyFunction,
+                    fontSize = sciFontSize
+                )
+                sciRows[0].forEach { key ->
+                    RetroKey(
+                        label = key.label,
+                        onClick = { onKeyInput(key.input) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight(),
+                        containerColor = RetroColors.KeyFunction,
+                        fontSize = sciFontSize
+                    )
                 }
             }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(modeRows[1]),
-                horizontalArrangement = Arrangement.spacedBy(gap6)
+                horizontalArrangement = Arrangement.spacedBy(gap5)
             ) {
-                listOf("log(", "ln(", "π", "(", ")").forEach { key ->
-                    RetroKey(key, { onKeyInput(key) }, Modifier.weight(1f).fillMaxHeight(), RetroColors.KeyFunction, fontSize = (13f * fontScale).sp)
+                RetroKey(
+                    label = angleMode.label,
+                    onClick = onToggleAngleMode,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .semantics { contentDescription = strings.switchAngleMode },
+                    containerColor = if (angleMode == AngleMode.RAD) RetroColors.KeyActiveToggle else RetroColors.KeyFunction,
+                    fontSize = sciFontSize
+                )
+                sciRows[1].forEach { key ->
+                    RetroKey(
+                        label = key.label,
+                        onClick = { onKeyInput(key.input) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight(),
+                        containerColor = RetroColors.KeyFunction,
+                        fontSize = sciFontSize
+                    )
                 }
             }
         }

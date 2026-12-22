@@ -36,7 +36,9 @@ data class UiStrings(
     val backLabel: String,
     val deleteLastChar: String,
     val clearHistory: String,
-    val switchLanguage: String
+    val switchLanguage: String,
+    val secondFunctions: String,
+    val switchAngleMode: String
 ) {
     fun speechError(code: Int): String = String.format(Locale.US, speechErrorTemplate, code)
 
@@ -75,7 +77,9 @@ data class UiStrings(
             backLabel = "Zurück",
             deleteLastChar = "Letztes Zeichen löschen",
             clearHistory = "Verlauf löschen",
-            switchLanguage = "Sprache wechseln"
+            switchLanguage = "Sprache wechseln",
+            secondFunctions = "Zweitbelegung umschalten",
+            switchAngleMode = "Winkelmaß wechseln"
         )
 
         val EN = UiStrings(
@@ -110,7 +114,9 @@ data class UiStrings(
             backLabel = "Back",
             deleteLastChar = "Delete last character",
             clearHistory = "Clear history",
-            switchLanguage = "Switch language"
+            switchLanguage = "Switch language",
+            secondFunctions = "Toggle second functions",
+            switchAngleMode = "Switch angle unit"
         )
 
         fun of(language: AppLanguage): UiStrings = when (language) {

@@ -162,6 +162,7 @@ private fun VoiceCalcApp(
                 state = state,
                 onModeSelect = viewModel::selectMode,
                 onToggleLanguage = viewModel::onToggleLanguage,
+                onToggleAngleMode = viewModel::onToggleAngleMode,
                 onToggleHandsFree = {
                     if (state.isHandsFree) {
                         viewModel.setHandsFree(false)

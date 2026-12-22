@@ -17,6 +17,7 @@ data class HistoryEntry(
 
 data class CalculatorUiState(
     val language: AppLanguage = AppLanguage.DE,
+    val angleMode: AngleMode = AngleMode.DEG,
     val mode: CalcMode = CalcMode.STD,
     val expression: String = "",
     val result: String = "0",

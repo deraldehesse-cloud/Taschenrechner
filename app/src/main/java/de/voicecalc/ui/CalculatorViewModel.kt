@@ -9,6 +9,7 @@ import de.voicecalc.engine.CalculatorEngine
 import de.voicecalc.engine.FractionHelper
 import de.voicecalc.engine.VoiceCommand
 import de.voicecalc.engine.parseVoiceCommand
+import de.voicecalc.ui.model.AngleMode
 import de.voicecalc.ui.model.AppLanguage
 import de.voicecalc.ui.model.CalcMode
 import de.voicecalc.ui.model.CalculatorUiState
@@ -34,6 +35,9 @@ class CalculatorViewModel(application: Application) : AndroidViewModel(applicati
     @Volatile
     private var languageTouchedByUser = false
 
+    @Volatile
+    private var angleTouchedByUser = false
+
     init {
         viewModelScope.launch {
             val savedLanguage = storage.loadLanguage()
@@ -49,6 +53,14 @@ class CalculatorViewModel(application: Application) : AndroidViewModel(applicati
                         language = savedLanguage,
                         secondaryReadout = secondary
                     )
+                }
+            }
+
+            val savedAngleMode = storage.loadAngleMode()
+            if (!angleTouchedByUser) {
+                engine.angleMode = savedAngleMode
+                _uiState.update { state ->
+                    state.copy(angleMode = savedAngleMode)
                 }
             }
 
@@ -112,6 +124,18 @@ class CalculatorViewModel(application: Application) : AndroidViewModel(applicati
             }
         }
         viewModelScope.launch { storage.saveLanguage(nextLanguage) }
+    }
+
+    fun onToggleAngleMode() {
+        angleTouchedByUser = true
+        var nextAngleMode = AngleMode.DEG
+        _uiState.update { state ->
+            val next = state.angleMode.toggled()
+            nextAngleMode = next
+            engine.angleMode = next
+            state.copy(angleMode = next)
+        }
+        viewModelScope.launch { storage.saveAngleMode(nextAngleMode) }
     }
 
     fun selectMode(mode: CalcMode) {
@@ -296,7 +320,11 @@ class CalculatorViewModel(application: Application) : AndroidViewModel(applicati
 
         // Falls nur ein Variablenname (z. B. "x", "y", "z") im Display steht -> letztes Ergebnis speichern
         val varRegex = Regex("""^[a-zA-Z][a-zA-Z0-9_]*$""")
-        val targetVar = if (varRegex.matches(expr)) expr.lowercase(Locale.GERMAN) else "x"
+        val targetVar = if (varRegex.matches(expr) && !engine.isReservedName(expr)) {
+            expr.lowercase(Locale.GERMAN)
+        } else {
+            "x"
+        }
         val valueToStore = state.lastNumericResult ?: engine.lastAnswer
 
         engine.setVariable(targetVar, valueToStore)
@@ -483,6 +511,7 @@ class CalculatorViewModel(application: Application) : AndroidViewModel(applicati
         const val MAX_HISTORY_SIZE = 40
         val continuationOperators = setOf(
             "+", "-", "×", "÷", "^", "%", "+19%",
+            "!", "ⁿ√(",
             " & ", " | ", " xor ", " << ", " >> "
         )
     }
