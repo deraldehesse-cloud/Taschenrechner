@@ -11,7 +11,7 @@ Android-Taschenrechner im Retro-Look, der auf Spracheingabe ausgerichtet ist: Au
 ## Dokumentation
 
 - [Bedienungsanleitung](docs/VoiceCalcV2_Bedienungsanleitung.md): Kurzanleitung für Sprache, Tasten und Modi
-- [Übersicht](docs/VoiceCalc_Uebersicht.md): ausführliche Beschreibung aller Funktionen (Stand v1.2.4)
+- [Übersicht](docs/VoiceCalc_Uebersicht.md): ausführliche Beschreibung aller Funktionen (Stand v1.3.1)
 
 ## Entwicklung
 
